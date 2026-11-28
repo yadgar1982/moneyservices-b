@@ -32,6 +32,10 @@ const transactionSchema = new mongoose.Schema(
     signature: { type: String, default: null },
     documents: {type: String, default: null},
     isPass:{type:String, default:"false"},
+    isEdit: {
+  type: Boolean,
+  default: true,
+},
   },
 
   { timestamps: true },

@@ -2,62 +2,6 @@
 import comissionSchema from "../Model/comission.model.js";
 
 
-// create
-// export const createComission = async (req, res) => {
-//   try {
-//     const { _id, transactionId, ...data } = req.body;
-
-//     for (let attempt = 0; attempt < 20; attempt++) {
-//       const lastCommission = await comissionSchema
-//         .findOne({
-//           transactionId: { $regex: /^TRX-\d{8}$/ },
-//         })
-//         .sort({ transactionId: -1 })
-//         .select("transactionId")
-//         .lean();
-
-//       const lastNumber = lastCommission
-//         ? Number(lastCommission.transactionId.replace("TRX-", ""))
-//         : 0;
-
-//       const nextTransactionId = `TRX-${String(
-//         lastNumber + 1,
-//       ).padStart(8, "0")}`;
-
-//       try {
-//         const commission = await comissionSchema.create({
-//           ...data,
-//           transactionId: nextTransactionId,
-//         });
-
-//         return res.status(201).json({
-//           msg: "Commission registered successfully",
-//           transactionId: nextTransactionId,
-//           data: commission,
-//         });
-//       } catch (err) {
-//         if (err.code === 11000 && attempt < 19) {
-//           // Another request claimed this ID.
-//           // Retry and calculate the next available ID.
-//           continue;
-//         }
-
-//         throw err;
-//       }
-//     }
-
-//     return res.status(409).json({
-//       msg: "Unable to generate a unique Transaction ID. Please try again.",
-//     });
-//   } catch (err) {
-//     console.error("CREATE COMMISSION ERROR:", err);
-
-//     return res.status(500).json({
-//       msg: err.message || "Failed to create Commission",
-//     });
-//   }
-// };
-
 
 // Create Commission
 export const createComission = async (req, res) => {
@@ -149,16 +93,62 @@ export const getComissionByAcc = async (req, res) => {
 };
 
 //Update
+// export const updateComission = async (req, res) => {
+//   try {
+   
+//     const { id } = req.params;
+//     const { transactionId, ...data } = req.body;
+
+
+//     if (!id) {
+//       return res.status(400).json({ msg: "transactionId is required" });
+//     }
+
+//     if (!Object.keys(data).length) {
+//       return res.status(400).json({
+//         msg: "No data provided",
+//       });
+//     }
+
+//     const updated = await comissionSchema.findOneAndUpdate(
+//       { transactionId: id },
+//       { $set: data },
+//       { new: true },
+//     );
+//     if (!updated) {
+//       return res.status(404).json({
+//         msg: "Commission not found",
+//       });
+//     }
+
+//     return res.status(200).json({
+//       msg: "Comission updated successfully",
+//       data: updated,
+//     });
+//   } catch (err) {
+//     console.error(err);
+//     return res.status(500).json({
+//       msg: "Internal Server Error",
+//       error: err.message,
+//     });
+//   }
+// };
+
+// Update Commission
 export const updateComission = async (req, res) => {
   try {
-   
     const { id } = req.params;
-    const { transactionId, ...data } = req.body;
-
+    const data = { ...req.body };
 
     if (!id) {
-      return res.status(400).json({ msg: "transactionId is required" });
+      return res.status(400).json({
+        msg: "transactionId is required",
+      });
     }
+
+    // Protect system fields
+    delete data._id;
+    delete data.transactionId;
 
     if (!Object.keys(data).length) {
       return res.status(400).json({
@@ -168,29 +158,43 @@ export const updateComission = async (req, res) => {
 
     const updated = await comissionSchema.findOneAndUpdate(
       { transactionId: id },
-      { $set: data },
-      { new: true },
+      {
+        $set: {
+          ...data,
+          ...(data.fullname !== undefined && {
+            fullname: data.fullname,
+          }),
+          ...(data.accountNo !== undefined && {
+            accountNo: data.accountNo,
+          }),
+        },
+      },
+      {
+        new: true,
+        runValidators: true,
+      }
     );
+console.log("COMMISSION UPDATED RESULT:", updated);
     if (!updated) {
       return res.status(404).json({
         msg: "Commission not found",
+        transactionId: id,
       });
     }
 
     return res.status(200).json({
-      msg: "Comission updated successfully",
+      msg: "Commission updated successfully",
       data: updated,
     });
   } catch (err) {
-    console.error(err);
+    console.error("Commission update error:", err);
+
     return res.status(500).json({
       msg: "Internal Server Error",
       error: err.message,
     });
   }
 };
-
-
 
 // Delete
 

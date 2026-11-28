@@ -19,6 +19,7 @@ import currencyRouter from "./routes/AdminRoutes/currency.route.js";
 import branchRouter from "./routes/AdminRoutes/branch.route.js";
 import backupRouter from "./routes/AdminRoutes/backup.route.js";
 import autoBackupRoute from "./routes/AdminRoutes/autoBackup.route.js"
+import notificationRouter from "./routes/UserRoutes/notification.route.js"
 dotenv.config();
 
 const app = express();
@@ -60,6 +61,7 @@ app.use("/logoUpload", express.static(path.join(__dirname, "uploads/logoUpload")
 app.use("/api/user", registerRouter);
 app.use("/api/transaction", transactionRouter);
 app.use("/api/comission", comissionRouter);
+app.use("/api/notification", notificationRouter);
 app.use("/api/vault", vaultRouter);
 app.use("/api/auth", loginRouter);
 app.use("/api/branding", brandingRouter);

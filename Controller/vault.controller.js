@@ -106,11 +106,9 @@ const filter = isDebitOrCredit
   ? {
       transactionId: vaultTransactionId,
       transactionType: data.transactionType,
-      accountNo: String(data.accountNo || ""),
     }
   : {
       transactionId: vaultTransactionId,
-      accountNo: String(data.accountNo || ""),
     };
 
 const updated = await vault.findOneAndUpdate(

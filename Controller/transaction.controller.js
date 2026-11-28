@@ -3,8 +3,8 @@ import path from "path";
 import { fileURLToPath } from "url";
 import transactionSchema from "../Model/transaction.model.js";
 import transactionCounterSchema from "../Model/transactionCounter.model.js";
-
-
+import Notification from "../Model/notification.model.js";
+import User from "../Model/register.model.js";
 
 export const generateTransactionId = async (req, res) => {
   try {
@@ -37,7 +37,7 @@ export const generateTransactionId = async (req, res) => {
           new: true,
           upsert: true,
           setDefaultsOnInsert: true,
-        }
+        },
       );
     } catch (error) {
       // Another request may have created this prefix first.
@@ -46,7 +46,7 @@ export const generateTransactionId = async (req, res) => {
       counter = await transactionCounterSchema.findOneAndUpdate(
         { _id: prefix },
         { $inc: { sequence: 1 } },
-        { new: true }
+        { new: true },
       );
     }
 
@@ -56,9 +56,10 @@ export const generateTransactionId = async (req, res) => {
       });
     }
 
-    const transactionId = `${prefix}-${String(
-      counter.sequence
-    ).padStart(8, "0")}`;
+    const transactionId = `${prefix}-${String(counter.sequence).padStart(
+      8,
+      "0",
+    )}`;
 
     return res.status(200).json({
       transactionId,
@@ -95,7 +96,6 @@ export const create = async (req, res) => {
       signature,
       documents,
     });
-
 
     return res.status(201).json({
       msg: "Transaction created successfully",
@@ -163,7 +163,6 @@ export const getTransactionByAccountNo = async (req, res) => {
   }
 };
 
-
 export const updateTransaction = async (req, res) => {
   try {
     const { id } = req.params;
@@ -219,10 +218,7 @@ export const updateTransaction = async (req, res) => {
       // ==========================================
       // VALIDATE TRANSACTION TYPE
       // ==========================================
-      if (
-        transactionType !== "debit" &&
-        transactionType !== "credit"
-      ) {
+      if (transactionType !== "debit" && transactionType !== "credit") {
         return res.status(400).json({
           msg: "Transaction type must be debit or credit",
         });
@@ -273,7 +269,7 @@ export const updateTransaction = async (req, res) => {
           },
           {
             new: true,
-          }
+          },
         );
 
         if (!updated) {
@@ -336,7 +332,7 @@ export const updateTransaction = async (req, res) => {
           },
           {
             new: true,
-          }
+          },
         );
 
         if (!updated) {
@@ -372,9 +368,6 @@ export const updateTransaction = async (req, res) => {
     delete updateFields._id;
     delete updateFields.transactionId;
 
-    // fullname is still protected exactly as before
-    delete updateFields.fullname;
-
     const updated = await transactionSchema.findOneAndUpdate(
       {
         transactionId: id,
@@ -384,7 +377,7 @@ export const updateTransaction = async (req, res) => {
       },
       {
         new: true,
-      }
+      },
     );
 
     return res.status(200).json({
@@ -430,59 +423,212 @@ export const updateTransactionByAccountNo = async (req, res) => {
   }
 };
 
+// isEdit update
+export const passEditedTransaction = async (req, res) => {
+  try {
+    const { id } = req.params;
 
+    if (!id) {
+      return res.status(400).json({
+        msg: "transactionId is required",
+      });
+    }
+
+    // Get the transaction
+    const transaction = await transactionSchema.findOne({
+      transactionId: id,
+    });
+
+    if (!transaction) {
+      return res.status(404).json({
+        msg: "Transaction not found",
+      });
+    }
+
+    // Prevent passing the same transaction again
+    if (transaction.isEdit !== true) {
+      return res.status(400).json({
+        msg: "This transaction has already been passed or is not pending.",
+      });
+    }
+
+    // Find the transaction owner
+    const user = await User.findOne({
+      fullname: transaction.user,
+    });
+
+    // Pass all rows with this transaction ID
+    const result = await transactionSchema.updateMany(
+      {
+        transactionId: id,
+        isEdit: true,
+      },
+      {
+        $set: {
+          isEdit: false,
+        },
+      },
+    );
+
+    if (result.matchedCount === 0) {
+      return res.status(404).json({
+        msg: "Transaction not found or already passed",
+      });
+    }
+
+    // Create notification only once
+    if (user) {
+      try {
+        await Notification.findOneAndUpdate(
+          {
+            userId: user._id,
+            transactionId: id,
+            action: "passed",
+          },
+          {
+            $setOnInsert: {
+              userName: transaction.user,
+              transactionType: transaction.transactionType || "",
+              accountNo: transaction.accountNo || "",
+              amount: Number(transaction.amount) || 0,
+              currency: transaction.currency || "",
+              details: transaction.details || "",
+              action: "passed",
+              message: `Your transaction ${id} has been passed.`,
+              isRead: false,
+            },
+          },
+          {
+            upsert: true,
+            new: true,
+          },
+        );
+      } catch (notificationError) {
+        console.error("Notification creation error:", notificationError);
+      }
+    } else {
+      console.error("User not found for transaction owner:", transaction.user);
+    }
+
+    return res.status(200).json({
+      msg: "Transaction passed successfully",
+      matchedCount: result.matchedCount,
+      modifiedCount: result.modifiedCount,
+    });
+  } catch (err) {
+    console.error("Pass edited transaction error:", err);
+
+    return res.status(500).json({
+      msg: "Failed to pass transaction",
+      error: err.message,
+    });
+  }
+};
 
 // update Transactcion pass
-export const updateTransactionPass=async(req,res)=>{
-  try{
-    const {id}=req.params;
-    const {isPass}=req.body;
+export const updateTransactionPass = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { isPass } = req.body;
 
-    const updated=await transactionSchema.updateMany(
-      {transactionId:id},
-      {$set:{isPass}},
-      {new:true}
+    const updated = await transactionSchema.updateMany(
+      { transactionId: id },
+      { $set: { isPass } },
+      { new: true },
     );
-    if(!updated){
+    if (!updated) {
       return res.status(404).json({
-        success:false,
-        message:"Transaction not found"
+        success: false,
+        message: "Transaction not found",
       });
     }
     return res.status(200).json({
-      success:true,
-      message:"Transaction updated successfully",
-      data:updated
+      success: true,
+      message: "Transaction updated successfully",
+      data: updated,
     });
-  }catch(err){
+  } catch (err) {
     return res.status(500).json({
-      success:false,
-      message:"Internal Server Error",
-      error:err.message,
+      success: false,
+      message: "Internal Server Error",
+      error: err.message,
     });
   }
-}
-
+};
 
 // Delete by ID
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+// export const deleteTransaction = async (req, res) => {
+//   try {
+//     const { id } = req.params;
+
+//     if (!id) return res.status(400).json({ msg: "ID is required" });
+
+//     const transactions = await transactionSchema.find({ transactionId: id });
+
+//     if (!transactions.length) {
+//       return res.status(404).json({ msg: "Transaction not found" });
+//     }
+
+//     const uploadsFolder = path.join(__dirname, "../uploads");
+//     const fileFields = ["documents", "image", "signature"];
+
+//     for (const transaction of transactions) {
+//       for (const field of fileFields) {
+//         const files = Array.isArray(transaction[field])
+//           ? transaction[field]
+//           : [transaction[field]];
+
+//         for (const file of files) {
+//           if (!file) continue;
+
+//           const fileName = file.replace(/^uploads[\\/]/, "");
+//           const filePath = path.join(uploadsFolder, fileName);
+
+//           await fs.unlink(filePath).catch(() => {});
+//         }
+//       }
+//     }
+
+//     await transactionSchema.deleteMany({ transactionId: id });
+
+//     return res.status(200).json({
+//       msg: "All transactions with this ID deleted successfully",
+//     });
+//   } catch (err) {
+//     console.error(err);
+//     return res.status(500).json({
+//       msg: "Failed to delete transactions",
+//       error: err.message,
+//     });
+//   }
+// };
+
 export const deleteTransaction = async (req, res) => {
   try {
     const { id } = req.params;
 
-    if (!id) return res.status(400).json({ msg: "ID is required" });
+    if (!id) {
+      return res.status(400).json({ msg: "ID is required" });
+    }
 
-    const transactions = await transactionSchema.find({ transactionId: id });
+    const transactions = await transactionSchema.find({
+      transactionId: id,
+    });
 
     if (!transactions.length) {
       return res.status(404).json({ msg: "Transaction not found" });
     }
 
+    // Get transaction owner's exact fullname before deleting
+    const ownerName = transactions[0]?.user;
+
     const uploadsFolder = path.join(__dirname, "../uploads");
     const fileFields = ["documents", "image", "signature"];
 
+    // Delete uploaded files
     for (const transaction of transactions) {
       for (const field of fileFields) {
         const files = Array.isArray(transaction[field])
@@ -500,13 +646,48 @@ export const deleteTransaction = async (req, res) => {
       }
     }
 
-    await transactionSchema.deleteMany({ transactionId: id });
+    // Delete transaction records
+    await transactionSchema.deleteMany({
+      transactionId: id,
+    });
+
+    // Send notification to transaction owner
+    try {
+      const user = await User.findOne({
+        fullname: ownerName,
+      });
+
+      if (user) {
+        await Notification.create({
+          userId: user._id,
+          userName: ownerName,
+          transactionId: id,
+          transactionType: transactions[0]?.transactionType || "",
+
+          // Transaction details saved before deletion
+          accountNo: String(transactions[0]?.accountNo || ""),
+          amount: Number(transactions[0]?.amount) || 0,
+          currency: transactions[0]?.currency || "",
+          details: transactions[0]?.details || "",
+
+          action: "deleted",
+          message: `Your transaction ${id} has been deleted.`,
+        });
+      }
+    } catch (notificationError) {
+      // Notification failure should not affect transaction deletion
+      console.error(
+        "Delete transaction notification error:",
+        notificationError,
+      );
+    }
 
     return res.status(200).json({
       msg: "All transactions with this ID deleted successfully",
     });
   } catch (err) {
     console.error(err);
+
     return res.status(500).json({
       msg: "Failed to delete transactions",
       error: err.message,
@@ -532,5 +713,48 @@ export const deleteTransactionByAccountNo = async (req, res) => {
   }
 };
 
+// Get pending edit count for Power Dashboard
+// export const getPendingEditCount = async (req, res) => {
+//   try {
+//     const pendingTransactionIds = await transactionSchema.distinct(
+//       "transactionId",
+//       { isEdit: true },
+//     );
 
+//     return res.status(200).json({
+//       success: true,
+//       count: pendingTransactionIds.length,
+//     });
+//   } catch (error) {
+//     console.error("Pending edit count error:", error);
 
+//     return res.status(500).json({
+//       success: false,
+//       message: "Failed to get pending edit count",
+//     });
+//   }
+// };
+
+export const getPendingEditCount = async (req, res) => {
+  try {
+    const pendingTransactionIds = await transactionSchema.distinct(
+      "transactionId",
+      {
+        isEdit: { $in: [true, "true"] },
+      },
+    );
+
+    return res.status(200).json({
+      success: true,
+      count: pendingTransactionIds.length,
+    });
+  } catch (error) {
+    console.error("Pending edit count error:", error);
+
+    return res.status(500).json({
+      success: false,
+      count: 0,
+      message: "Failed to get pending edit count",
+    });
+  }
+};

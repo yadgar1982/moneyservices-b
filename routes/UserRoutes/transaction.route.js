@@ -11,8 +11,8 @@ import {
   deleteTransaction,
   updateTransactionByAccountNo, 
   updateTransactionPass,
-
- 
+  passEditedTransaction, 
+    getPendingEditCount,
 } from "../../Controller/transaction.controller.js";
 
 
@@ -31,6 +31,9 @@ transactionRouter.post(
   create
 );
 
+// isEdit update
+transactionRouter.put("/pass/:id", passEditedTransaction);
+
 // Get all transactions
 transactionRouter.get('/read', getAllTransactions);
 
@@ -46,6 +49,13 @@ transactionRouter.put(
     { name: "documents", maxCount: 1 }, 
   ]),
   updateTransaction
+);
+
+
+// Get pending edit transaction count for Power Dashboard
+transactionRouter.get(
+  "/pending-edit-count",
+  getPendingEditCount
 );
 
 // Delete a transaction by ID

@@ -18,7 +18,10 @@ const vualtSchema = new mongoose.Schema(
     },
     transferNo: { type: String, default: null },
     details: { type: String, default: null },
-    
+    isEdit: {
+  type: Boolean,
+  default: true,
+},
   },
 
   { timestamps: true },
