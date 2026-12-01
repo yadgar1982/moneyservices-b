@@ -20,6 +20,7 @@ import branchRouter from "./routes/AdminRoutes/branch.route.js";
 import backupRouter from "./routes/AdminRoutes/backup.route.js";
 import autoBackupRoute from "./routes/AdminRoutes/autoBackup.route.js"
 import notificationRouter from "./routes/UserRoutes/notification.route.js"
+import attendanceRouter from "./routes/UserRoutes/attendance.route.js"
 dotenv.config();
 
 const app = express();
@@ -69,6 +70,7 @@ app.use("/api/currency", currencyRouter);
 app.use("/api/branch", branchRouter);
 app.use("/api/backup",backupRouter);
 app.use("/api/auto-backup",autoBackupRoute);
+app.use("/api/attendance", attendanceRouter);
 // --------------------
 // 404 Handler
 // --------------------

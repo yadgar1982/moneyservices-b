@@ -18,7 +18,27 @@ const registerSchema = new Schema(
       trim: true,
       index: true,
     },
+   employeeId: {
+  type: String,
+  trim: true,
+  unique: true,
+  sparse: true,
+},
 
+isEmployee: {
+  type: Boolean,
+  default: false,
+},
+
+isActive: {
+  type: Boolean,
+  default: true,
+},
+
+faceEnrolled: {
+  type: Boolean,
+  default: false,
+},
     email: {
       type: String,
       required: true,
@@ -32,7 +52,7 @@ const registerSchema = new Schema(
     },
 
     mobile: {
-      type: Number,
+      type: String,
       required: false,
       trim: true,
     },

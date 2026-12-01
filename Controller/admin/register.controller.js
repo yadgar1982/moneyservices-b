@@ -2,19 +2,136 @@ import bcrypt from "bcryptjs";
 import userSchema from "../../Model/register.model.js";
 import fs from "fs/promises";
 import path from "path";
+import counterModel from "../../Model/counter.model.js";
 
 // Create User
 
+// export const createUser = async (req, res) => {
+//   try {
+//     const data = req.body;
+
+//     const email = String(data.email || "")
+//       .trim()
+//       .toLowerCase();
+//     const accountNo = String(data.accountNo || "").trim();
+
+//     // Check duplicate email
+//     const existingEmail = await userSchema.findOne({ email });
+
+//     if (existingEmail) {
+//       return res.status(409).json({
+//         msg: "Email already exists",
+//       });
+//     }
+
+//     // Check duplicate account number for customers
+//     if (data.role === "customer") {
+//       if (!accountNo) {
+//         return res.status(400).json({
+//           msg: "Account number is required",
+//         });
+//       }
+
+//       const existingAccount = await userSchema.findOne({
+//         accountNo,
+//         role: "customer",
+//       });
+
+//       if (existingAccount) {
+//         return res.status(409).json({
+//           msg: "Account number already exists",
+//         });
+//       }
+//     }
+
+//     const profile = req.file ? `/userProfile/${req.file.filename}` : null;
+
+//     // hash password
+
+//     let passwordToHash;
+
+//     if (data.role === "customer") {
+//       passwordToHash = `${String(data.fullname).trim()}@123456`;
+//    } else if (
+//   data.role === "user" ||
+//   data.role === "admin" ||
+//   data.role === "power"
+// ) {
+//   if (!data.password || !String(data.password).trim()) {
+//     return res.status(400).json({
+//       msg: "Password is required for user, admin, and power accounts",
+//     });
+//   }
+
+//   passwordToHash = data.password;
+// } else {
+//       return res.status(400).json({
+//         msg: "Invalid user role",
+//       });
+//     }
+
+//     const salt = await bcrypt.genSalt(10);
+//     const hashedPassword = await bcrypt.hash(passwordToHash, salt);
+
+//     const user = await userSchema.create({
+//       ...data,
+//       email,
+//       accountNo,
+//       password: hashedPassword,
+//       profile,
+//     });
+
+//     return res.status(201).json({
+//       msg: "User created successfully",
+//       user,
+//     });
+//   } catch (err) {
+//     // Handle MongoDB duplicate-key errors
+//     if (err.code === 11000) {
+//       const field = Object.keys(err.keyPattern || {})[0];
+
+//       return res.status(409).json({
+//         msg:
+//           field === "accountNo"
+//             ? "Account number already exists"
+//             : "Email already exists",
+//       });
+//     }
+
+//     console.error("CREATE USER ERROR:", err);
+
+//     return res.status(500).json({
+//       msg: err.message,
+//     });
+//   }
+// };
+
 export const createUser = async (req, res) => {
   try {
-    const data = req.body;
+    const data = { ...req.body };
 
     const email = String(data.email || "")
       .trim()
       .toLowerCase();
+
     const accountNo = String(data.accountNo || "").trim();
 
-    // Check duplicate email
+    const role = String(data.role || "")
+      .trim()
+      .toLowerCase();
+
+    // Convert FormData value into a real Boolean.
+    const isEmployee = String(data.isEmployee || "").toLowerCase() === "true";
+
+    // Never trust employee fields sent by the client.
+    delete data.employeeId;
+    delete data.faceEnrolled;
+    delete data.isActive;
+
+    // Customers are never employees.
+    const employeeFlag = role !== "customer" && isEmployee;
+
+    // Check duplicate email.
     const existingEmail = await userSchema.findOne({ email });
 
     if (existingEmail) {
@@ -23,8 +140,8 @@ export const createUser = async (req, res) => {
       });
     }
 
-    // Check duplicate account number for customers
-    if (data.role === "customer") {
+    // Check duplicate account number for customers.
+    if (role === "customer") {
       if (!accountNo) {
         return res.status(400).json({
           msg: "Account number is required",
@@ -44,48 +161,91 @@ export const createUser = async (req, res) => {
     }
 
     const profile = req.file ? `/userProfile/${req.file.filename}` : null;
-    
-    // hash password
-  
+
+    // Password rules - preserve existing behavior.
     let passwordToHash;
 
-    if (data.role === "customer") {
-      passwordToHash = `${String(data.fullname).trim()}@123456`;
-   } else if (
-  data.role === "user" ||
-  data.role === "admin" ||
-  data.role === "power"
-) {
-  if (!data.password || !String(data.password).trim()) {
-    return res.status(400).json({
-      msg: "Password is required for user, admin, and power accounts",
-    });
-  }
+    if (role === "customer") {
+      passwordToHash = `${String(data.fullname || "").trim()}@123456`;
+    } else if (role === "user" || role === "admin" || role === "power") {
+      if (!data.password || !String(data.password).trim()) {
+        return res.status(400).json({
+          msg: "Password is required for user, admin, and power accounts",
+        });
+      }
 
-  passwordToHash = data.password;
-} else {
+      passwordToHash = data.password;
+    } else {
       return res.status(400).json({
         msg: "Invalid user role",
       });
     }
 
     const salt = await bcrypt.genSalt(10);
+
     const hashedPassword = await bcrypt.hash(passwordToHash, salt);
 
-    const user = await userSchema.create({
+    // Generate employee ID only for employees.
+    // Generate employee ID only for employees.
+    let employeeId;
+
+    if (employeeFlag) {
+      const counter = await counterModel.findOneAndUpdate(
+        { _id: "employeeId" },
+        { $inc: { seq: 1 } },
+        {
+          new: true,
+          upsert: true,
+          setDefaultsOnInsert: true,
+        },
+      );
+
+      employeeId = String(10000 + counter.seq);
+    }
+
+    const userData = {
       ...data,
+
       email,
-      accountNo,
+      role,
+
       password: hashedPassword,
       profile,
-    });
+
+      // Employee settings.
+      isEmployee: employeeFlag,
+      isActive: true,
+      faceEnrolled: false,
+    };
+
+    // FIX: Save accountNo only for customers.
+    // This prevents empty accountNo values from
+    // conflicting with the unique MongoDB index.
+    if (role === "customer") {
+      userData.accountNo = accountNo;
+    } else {
+      delete userData.accountNo;
+    }
+
+    // Only employees receive an employee ID.
+    if (employeeFlag) {
+      userData.employeeId = employeeId;
+    } else {
+      delete userData.employeeId;
+    }
+
+    const user = await userSchema.create(userData);
+
+    // Do not return the hashed password.
+    const safeUser = user.toObject();
+    delete safeUser.password;
 
     return res.status(201).json({
       msg: "User created successfully",
-      user,
+      user: safeUser,
     });
   } catch (err) {
-    // Handle MongoDB duplicate-key errors
+    // Handle MongoDB duplicate-key errors.
     if (err.code === 11000) {
       const field = Object.keys(err.keyPattern || {})[0];
 
@@ -93,14 +253,16 @@ export const createUser = async (req, res) => {
         msg:
           field === "accountNo"
             ? "Account number already exists"
-            : "Email already exists",
+            : field === "employeeId"
+              ? "Employee ID already exists"
+              : "Email already exists",
       });
     }
 
     console.error("CREATE USER ERROR:", err);
 
     return res.status(500).json({
-      msg: err.message,
+      msg: "Failed to create user",
     });
   }
 };
@@ -149,6 +311,9 @@ export const updateUser = async (req, res) => {
       return res.status(404).json({ msg: "User not found" });
     }
 
+    // Protect employee fields from updates
+    delete data.employeeId;
+    delete data.isEmployee;
     // If new file uploaded → delete old file
     if (req.file) {
       if (existingUser.profile) {
