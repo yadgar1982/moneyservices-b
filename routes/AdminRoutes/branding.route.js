@@ -6,13 +6,13 @@ import {
   remove,
   read
 } from "../../Controller/admin/branding.controller.js"
-import { upload } from "../../Middleware/uploadMiddleware.js";
+import { brandingUpload } from "../../Middleware/brandingUploadMiddleware.js";
 
 
 const brandingRouter=express.Router();
 
 // @ Route POST /api/branding/create
-brandingRouter.post('/create',upload.single("logo"), create);
+brandingRouter.post('/create', brandingUpload.single("logo"), create);
 
 
 
@@ -21,7 +21,7 @@ brandingRouter.get('/read', read);
 
 
 // @ Route PUT /api/branding/update
-brandingRouter.put('/update/:id',upload.single("logo"), update);
+brandingRouter.put('/update/:id', brandingUpload.single("logo"), update);
 
 // @ Route DELETe /api/branding/remove
 brandingRouter.delete('/delete/:id', remove);

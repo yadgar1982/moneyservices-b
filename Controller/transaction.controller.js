@@ -5,6 +5,36 @@ import transactionSchema from "../Model/transaction.model.js";
 import transactionCounterSchema from "../Model/transactionCounter.model.js";
 import Notification from "../Model/notification.model.js";
 import User from "../Model/register.model.js";
+import {
+  uploadToS3,
+  deleteFromS3,
+  getS3FileUrl,
+} from "../services/s3Service.js";
+
+
+// Generate signed URLs for S3 transaction attachments.
+// Keep legacy local paths unchanged.
+const addTransactionFileUrls = async (transaction) => {
+  const record = transaction.toObject
+    ? transaction.toObject()
+    : { ...transaction };
+
+  const getFileUrl = async (key) => {
+    if (!key || /^uploads[\\/]/i.test(key)) {
+      return null;
+    }
+
+    return await getS3FileUrl(key);
+  };
+
+  return {
+    ...record,
+    imageUrl: await getFileUrl(record.image),
+    signatureUrl: await getFileUrl(record.signature),
+    documentsUrl: await getFileUrl(record.documents),
+  };
+};
+
 
 export const generateTransactionId = async (req, res) => {
   try {
@@ -73,23 +103,26 @@ export const generateTransactionId = async (req, res) => {
   }
 };
 
+
 // Create Transaction
 export const create = async (req, res) => {
   try {
     const { _id, ...data } = req.body;
 
-    const documents = req.files?.documents
-      ? `uploads/${req.files.documents[0].filename}`
+    // Upload attachments directly to S3
+    const documents = req.files?.documents?.[0]
+      ? (await uploadToS3(req.files.documents[0], "transactions")).key
       : null;
 
-    const image = req.files?.image
-      ? `uploads/${req.files.image[0].filename}`
+    const image = req.files?.image?.[0]
+      ? (await uploadToS3(req.files.image[0], "transactions")).key
       : null;
 
-    const signature = req.files?.signature
-      ? `uploads/${req.files.signature[0].filename}`
+    const signature = req.files?.signature?.[0]
+      ? (await uploadToS3(req.files.signature[0], "transactions")).key
       : null;
 
+    // Save S3 keys in MongoDB
     const transaction = await transactionSchema.create({
       ...data,
       image,
@@ -107,27 +140,37 @@ export const create = async (req, res) => {
   }
 };
 
+
 //get all transactions
 
 export const getAllTransactions = async (req, res) => {
   try {
     const transactions = await transactionSchema.find().sort({ _id: -1 });
-    return res.status(200).json({ data: transactions });
+
+    const data = await Promise.all(
+      transactions.map(addTransactionFileUrls)
+    );
+
+    return res.status(200).json({ data });
   } catch (err) {
-    return res
-      .status(500)
-      .json({ msg: "Internal server error", error: err.message });
+    return res.status(500).json({
+      msg: "Internal server error",
+      error: err.message,
+    });
   }
 };
 
 // Get transaction by Id
+
+
 export const getTransactionById = async (req, res) => {
   try {
     const { id } = req.params;
 
-    if (!id) return res.status(400).json({ msg: "ID is required" });
+    if (!id) {
+      return res.status(400).json({ msg: "ID is required" });
+    }
 
-    // get ALL records with same transactionId
     const transactions = await transactionSchema.find({
       transactionId: id,
     });
@@ -136,30 +179,47 @@ export const getTransactionById = async (req, res) => {
       return res.status(404).json({ msg: "Transaction not found" });
     }
 
-    return res.status(200).json({ data: transactions });
+    const data = await Promise.all(
+      transactions.map(addTransactionFileUrls)
+    );
+
+    return res.status(200).json({ data });
   } catch (err) {
-    return res
-      .status(500)
-      .json({ msg: "Internal server error", error: err.message });
+    return res.status(500).json({
+      msg: "Internal server error",
+      error: err.message,
+    });
   }
 };
 
 // get transaction by Account No
+
 export const getTransactionByAccountNo = async (req, res) => {
   try {
     const { accountNo } = req.params;
-    if (!accountNo)
-      return res.status(400).json({ msg: "Account number is required" });
+
+    if (!accountNo) {
+      return res.status(400).json({
+        msg: "Account number is required",
+      });
+    }
 
     const transaction = await transactionSchema.findOne({ accountNo });
-    if (!transaction)
-      return res.status(404).json({ msg: "Transaction not found" });
 
-    return res.status(200).json({ data: transaction });
+    if (!transaction) {
+      return res.status(404).json({
+        msg: "Transaction not found",
+      });
+    }
+
+    const data = await addTransactionFileUrls(transaction);
+
+    return res.status(200).json({ data });
   } catch (err) {
-    return res
-      .status(500)
-      .json({ msg: "Internal server error", error: err.message });
+    return res.status(500).json({
+      msg: "Internal server error",
+      error: err.message,
+    });
   }
 };
 
@@ -180,21 +240,25 @@ export const updateTransaction = async (req, res) => {
     delete data._id;
     delete data.transactionId;
 
+   
     // ==========================================
-    // EXTRACT UPLOADED FILES
+    // UPLOAD NEW ATTACHMENTS DIRECTLY TO S3
     // ==========================================
-    const image = req.files?.image
-      ? `uploads/${req.files.image[0].filename}`
+
+    const image = req.files?.image?.[0]
+      ? (await uploadToS3(req.files.image[0], "transactions")).key
       : undefined;
 
-    const signature = req.files?.signature
-      ? `uploads/${req.files.signature[0].filename}`
+    const signature = req.files?.signature?.[0]
+      ? (await uploadToS3(req.files.signature[0], "transactions")).key
       : undefined;
 
-    const documentFile = req.files?.document
-      ? `uploads/${req.files.document[0].filename}`
-      : undefined;
+    const uploadedDocument =
+      req.files?.documents?.[0] || req.files?.document?.[0];
 
+    const documentFile = uploadedDocument
+      ? (await uploadToS3(uploadedDocument, "transactions")).key
+      : undefined;
     // ==========================================
     // GET EXISTING TRANSACTIONS
     // ==========================================
@@ -560,51 +624,6 @@ export const updateTransactionPass = async (req, res) => {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// export const deleteTransaction = async (req, res) => {
-//   try {
-//     const { id } = req.params;
-
-//     if (!id) return res.status(400).json({ msg: "ID is required" });
-
-//     const transactions = await transactionSchema.find({ transactionId: id });
-
-//     if (!transactions.length) {
-//       return res.status(404).json({ msg: "Transaction not found" });
-//     }
-
-//     const uploadsFolder = path.join(__dirname, "../uploads");
-//     const fileFields = ["documents", "image", "signature"];
-
-//     for (const transaction of transactions) {
-//       for (const field of fileFields) {
-//         const files = Array.isArray(transaction[field])
-//           ? transaction[field]
-//           : [transaction[field]];
-
-//         for (const file of files) {
-//           if (!file) continue;
-
-//           const fileName = file.replace(/^uploads[\\/]/, "");
-//           const filePath = path.join(uploadsFolder, fileName);
-
-//           await fs.unlink(filePath).catch(() => {});
-//         }
-//       }
-//     }
-
-//     await transactionSchema.deleteMany({ transactionId: id });
-
-//     return res.status(200).json({
-//       msg: "All transactions with this ID deleted successfully",
-//     });
-//   } catch (err) {
-//     console.error(err);
-//     return res.status(500).json({
-//       msg: "Failed to delete transactions",
-//       error: err.message,
-//     });
-//   }
-// };
 
 export const deleteTransaction = async (req, res) => {
   try {
@@ -622,26 +641,32 @@ export const deleteTransaction = async (req, res) => {
       return res.status(404).json({ msg: "Transaction not found" });
     }
 
-    // Get transaction owner's exact fullname before deleting
     const ownerName = transactions[0]?.user;
-
-    const uploadsFolder = path.join(__dirname, "../uploads");
     const fileFields = ["documents", "image", "signature"];
+    const deletedS3Keys = new Set();
 
-    // Delete uploaded files
+    // Delete attachments from S3 or legacy local storage
     for (const transaction of transactions) {
       for (const field of fileFields) {
-        const files = Array.isArray(transaction[field])
-          ? transaction[field]
-          : [transaction[field]];
+        const value = transaction[field];
+        const files = Array.isArray(value) ? value : [value];
 
         for (const file of files) {
           if (!file) continue;
 
-          const fileName = file.replace(/^uploads[\\/]/, "");
-          const filePath = path.join(uploadsFolder, fileName);
+          if (/^uploads[\\/]/i.test(file)) {
+            // Old local attachment
+            const fileName = file.replace(/^uploads[\\/]/i, "");
+            const filePath = path.join(__dirname, "../uploads", fileName);
 
-          await fs.unlink(filePath).catch(() => {});
+            await fs.unlink(filePath).catch(() => {});
+          } else {
+            // New S3 attachment
+            if (!deletedS3Keys.has(file)) {
+              await deleteFromS3(file);
+              deletedS3Keys.add(file);
+            }
+          }
         }
       }
     }
@@ -663,22 +688,18 @@ export const deleteTransaction = async (req, res) => {
           userName: ownerName,
           transactionId: id,
           transactionType: transactions[0]?.transactionType || "",
-
-          // Transaction details saved before deletion
           accountNo: String(transactions[0]?.accountNo || ""),
           amount: Number(transactions[0]?.amount) || 0,
           currency: transactions[0]?.currency || "",
           details: transactions[0]?.details || "",
-
           action: "deleted",
           message: `Your transaction ${id} has been deleted.`,
         });
       }
     } catch (notificationError) {
-      // Notification failure should not affect transaction deletion
       console.error(
         "Delete transaction notification error:",
-        notificationError,
+        notificationError
       );
     }
 
@@ -694,6 +715,7 @@ export const deleteTransaction = async (req, res) => {
     });
   }
 };
+
 
 export const deleteTransactionByAccountNo = async (req, res) => {
   try {
@@ -713,27 +735,6 @@ export const deleteTransactionByAccountNo = async (req, res) => {
   }
 };
 
-// Get pending edit count for Power Dashboard
-// export const getPendingEditCount = async (req, res) => {
-//   try {
-//     const pendingTransactionIds = await transactionSchema.distinct(
-//       "transactionId",
-//       { isEdit: true },
-//     );
-
-//     return res.status(200).json({
-//       success: true,
-//       count: pendingTransactionIds.length,
-//     });
-//   } catch (error) {
-//     console.error("Pending edit count error:", error);
-
-//     return res.status(500).json({
-//       success: false,
-//       message: "Failed to get pending edit count",
-//     });
-//   }
-// };
 
 export const getPendingEditCount = async (req, res) => {
   try {

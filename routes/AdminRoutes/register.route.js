@@ -1,5 +1,5 @@
 import express from "express";
-import { upload } from "../../Middleware/uploadMiddleware.js";
+import { registerUpload } from "../../Middleware/registerUploadMiddleware.js";
 const userRouter=express.Router();
 
 import{
@@ -14,7 +14,7 @@ import{
 // User Registeration route
 // Privete
 // POST /api/user/create
-userRouter.post("/create", upload.single("profile"), createUser);
+userRouter.post("/create", registerUpload.single("profile"), createUser);
 
 // User Registeration route
 // Privete
@@ -26,7 +26,7 @@ userRouter.get('/read',getAllUsers);
 // PUT /api/user/update
 userRouter.put(
   "/update/:id",
-  upload.single("profile"),
+  registerUpload.single("profile"),
   updateUser
 );
 
