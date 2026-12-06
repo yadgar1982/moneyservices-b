@@ -46,6 +46,11 @@ const attendanceSchema = new Schema(
       ref: "User",
       required: true,
     },
+    branch: {
+  type: String,
+  required: true,
+  trim: true,
+},
 
     employeeCode: {
       type: String,

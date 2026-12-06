@@ -1,23 +1,62 @@
+
 import express from "express";
+import { branchMiddleware } from "../../Middleware/branch.middleware.js";
+import {
+  verifyToken,
+  isAdminOrPower,
+} from "../../Middleware/auth.middleware.js";
+
 import {
   createBackup,
   getAllBackups,
-restoreBackup,
- deleteBackup,
- downloadBackup,
+  restoreBackup,
+  restoreBackupUpload,
+  uploadBackupZip,
+  deleteBackup,
+  downloadBackup,
+  getPendingAutomaticBackups,
+  downloadAutomaticBackup,
 } from "../../Controller/backup.controller.js";
 
 const backupRouter = express.Router();
 
+backupRouter.use(
+  verifyToken,
+  branchMiddleware,
+  isAdminOrPower
+);
+
+// Manual backup
 backupRouter.post("/create", createBackup);
 
-// get
+// Get backup history
 backupRouter.get("/", getAllBackups);
 
-// restore
+// Restore backup
 backupRouter.post("/restore/:id", restoreBackup);
-// delete
+
+// Delete backup
 backupRouter.delete("/:id", deleteBackup);
-//download
+
+// Manual download
 backupRouter.get("/download/:id", downloadBackup);
+
+// Automatic backup routes
+backupRouter.get(
+  "/automatic/pending",
+  getPendingAutomaticBackups
+);
+
+backupRouter.get(
+  "/automatic/download/:id",
+  downloadAutomaticBackup
+);
+
+// Restore uploaded ZIP
+backupRouter.post(
+  "/restore-upload",
+  uploadBackupZip,
+  restoreBackupUpload
+);
+
 export default backupRouter;

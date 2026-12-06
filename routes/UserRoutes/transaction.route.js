@@ -1,5 +1,6 @@
 import express from "express";
-const transactionRouter = express.Router();
+import { branchMiddleware } from "../../Middleware/branch.middleware.js";
+import { verifyToken } from "../../Middleware/auth.middleware.js";
 import { upload } from "../../Middleware/uploadMiddleware.js";
 import {
   create,
@@ -14,6 +15,11 @@ import {
   passEditedTransaction, 
     getPendingEditCount,
 } from "../../Controller/transaction.controller.js";
+
+
+const transactionRouter = express.Router();
+transactionRouter.use(verifyToken, branchMiddleware);
+
 
 
 // generation trId route
@@ -58,8 +64,6 @@ transactionRouter.get(
   getPendingEditCount
 );
 
-// Delete a transaction by ID
-transactionRouter.put("/update/:id", updateTransaction);
 // Delete a transaction by ID
 transactionRouter.delete('/delete/:id', deleteTransaction);
 

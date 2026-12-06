@@ -1,5 +1,7 @@
+
 import cron from "node-cron";
 import AutoBackup from "../Model/autoBackup.model.js";
+import Branch from "../Model/branch.model.js";
 import { createScheduledBackup } from "../Controller/backup.controller.js";
 
 console.log("✅ Backup Scheduler Started");
@@ -10,15 +12,8 @@ cron.schedule("* * * * *", async () => {
   try {
     const settings = await AutoBackup.findOne();
 
-    console.log("Settings:", settings);
-
-    if (!settings) {
-      console.log("No settings found");
-      return;
-    }
-
-    if (!settings.enabled) {
-      console.log("Automatic backup disabled");
+    if (!settings || !settings.enabled) {
+      console.log("Automatic backup disabled or settings not found");
       return;
     }
 
@@ -32,17 +27,31 @@ cron.schedule("* * * * *", async () => {
     console.log("Saved:", settings.time);
 
     if (currentTime !== settings.time) {
-      console.log("Time doesn't match");
       return;
     }
 
-    console.log("📦 Creating backup...");
+    // Get all branches
+    const branches = await Branch.find().lean();
 
-    await createScheduledBackup();
+    if (!branches.length) {
+      console.log("No branches found");
+      return;
+    }
 
-    console.log("✅ Backup created");
+    console.log(`📦 Creating backups for ${branches.length} branches...`);
+
+    // Create a separate backup for each branch
+    for (const branchRecord of branches) {
+      console.log(`Backing up branch: ${branchRecord.branch}`);
+
+      await createScheduledBackup("System", branchRecord.branch);
+
+      console.log(`✅ Backup completed: ${branchRecord.branch}`);
+    }
+
+    console.log("✅ All branch backups completed");
 
   } catch (err) {
-    console.error(err);
+    console.error("Scheduled backup error:", err);
   }
 });

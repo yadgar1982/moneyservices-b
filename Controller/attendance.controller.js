@@ -77,6 +77,14 @@ const getEmployee = async (req, res) => {
     return null;
   }
 
+  if (!employee.branch) {
+  res.status(403).json({
+    msg: "Your employee account has no assigned branch",
+  });
+
+  return null;
+}
+
   return employee;
 };
 
@@ -96,6 +104,7 @@ export const clockIn = async (req, res) => {
     const existingAttendance = await attendanceSchema.findOne({
       employeeId: employee._id,
       date,
+      branch: employee.branch,
     });
 
     if (existingAttendance) {
@@ -106,6 +115,7 @@ export const clockIn = async (req, res) => {
 
     const attendance = await attendanceSchema.create({
       employeeId: employee._id,
+      branch: employee.branch,
       employeeCode: employee.employeeId,
       employeeName: employee.fullname,
       date,
@@ -152,6 +162,7 @@ export const clockOut = async (req, res) => {
     const attendance = await attendanceSchema.findOne({
       employeeId: employee._id,
       date,
+       branch: employee.branch,
     });
 
     if (!attendance || !attendance.checkIn) {
@@ -238,6 +249,7 @@ export const startBreak = async (req, res) => {
     const attendance = await attendanceSchema.findOne({
       employeeId: employee._id,
       date,
+      branch: employee.branch,
     });
 
     if (!attendance || !attendance.checkIn) {
@@ -304,6 +316,7 @@ export const endBreak = async (req, res) => {
     const attendance = await attendanceSchema.findOne({
       employeeId: employee._id,
       date,
+      branch: employee.branch,
     });
 
     if (!attendance) {
@@ -415,12 +428,13 @@ export const getTodayAttendance = async (req, res) => {
 };
 
 
-
 export const getAttendanceReport = async (req, res) => {
   try {
     const { type = "daily", date, month } = req.query;
 
-    let filter = {};
+    let filter = {
+  branch: req.branch,
+};
 
     if (type === "daily") {
       if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
@@ -485,6 +499,7 @@ export const verifyEmployeePassword = async (req, res) => {
       employeeId: employeeId.trim(),
       isEmployee: true,
       isActive: true,
+      branch: req.branch,
     });
 
     if (!employee || !employee.password) {
@@ -517,6 +532,7 @@ export const verifyEmployeePassword = async (req, res) => {
     const attendance = await attendanceSchema.findOne({
       employeeId: employee._id,
       date,
+      branch: employee.branch,
     });
 
     let status = "not-clocked-in";

@@ -1,7 +1,5 @@
 import bcrypt from "bcryptjs";
 import userSchema from "../../Model/register.model.js";
-import fs from "fs/promises";
-import path from "path";
 import counterModel from "../../Model/counter.model.js";
 import {
   uploadToS3,
@@ -32,6 +30,7 @@ export const createUser = async (req, res) => {
     delete data.employeeId;
     delete data.faceEnrolled;
     delete data.isActive;
+    delete data.branch;
 
     // Customers are never employees.
     const employeeFlag = role !== "customer" && isEmployee;
@@ -45,17 +44,18 @@ export const createUser = async (req, res) => {
       });
     }
 
-    // Check duplicate account number for customers.
-    if (role === "customer") {
-      if (!accountNo) {
-        return res.status(400).json({
-          msg: "Account number is required",
-        });
-      }
+    // Customers must have an account number.
+    if (role === "customer" && !accountNo) {
+      return res.status(400).json({
+        msg: "Account number is required",
+      });
+    }
 
+    // Check duplicate account number for all user types.
+    if (accountNo) {
       const existingAccount = await userSchema.findOne({
         accountNo,
-        role: "customer",
+        branch: req.branch,
       });
 
       if (existingAccount) {
@@ -117,7 +117,7 @@ export const createUser = async (req, res) => {
 
     const userData = {
       ...data,
-
+      branch: req.branch,
       email,
       role,
 
@@ -130,10 +130,8 @@ export const createUser = async (req, res) => {
       faceEnrolled: false,
     };
 
-    // FIX: Save accountNo only for customers.
-    // This prevents empty accountNo values from
-    // conflicting with the unique MongoDB index.
-    if (role === "customer") {
+    // Save account number whenever provided.
+    if (accountNo) {
       userData.accountNo = accountNo;
     } else {
       delete userData.accountNo;
@@ -159,15 +157,15 @@ export const createUser = async (req, res) => {
   } catch (err) {
     // Handle MongoDB duplicate-key errors.
     if (err.code === 11000) {
+      const isAccountDuplicate = !!err.keyPattern?.accountNo;
       const field = Object.keys(err.keyPattern || {})[0];
 
       return res.status(409).json({
-        msg:
-          field === "accountNo"
-            ? "Account number already exists"
-            : field === "employeeId"
-              ? "Employee ID already exists"
-              : "Email already exists",
+      msg: isAccountDuplicate
+  ? "Account number already exists"
+  : field === "employeeId"
+    ? "Employee ID already exists"
+    : "Email already exists",
       });
     }
 
@@ -183,7 +181,9 @@ export const createUser = async (req, res) => {
 
 export const getAllUsers = async (req, res) => {
   try {
-    const users = await userSchema.find().sort({ _id: -1 });
+    const users = await userSchema
+      .find({ branch: req.branch })
+      .sort({ _id: -1 });
 
     const usersWithProfileUrls = await Promise.all(
       users.map(async (user) => {
@@ -213,7 +213,7 @@ export const getUserByEmail = async (req, res) => {
     const email = req.params.email;
     if (!email) return res.status(400).json({ msg: "Email is required" });
 
-    const user = await userSchema.findOne({ email });
+    const user = await userSchema.findOne({ email, branch: req.branch });
 
     if (!user) return res.status(404).json({ msg: "User not found" });
 
@@ -239,7 +239,7 @@ export const updateUser = async (req, res) => {
     const id = req.params.id;
 
     delete data._id;
-
+    delete data.branch;
     // Protect employee fields
     delete data.employeeId;
     delete data.isEmployee;
@@ -247,7 +247,10 @@ export const updateUser = async (req, res) => {
     delete data.isActive;
 
     // Find existing user
-    const existingUser = await userSchema.findById(id);
+    const existingUser = await userSchema.findOne({
+      _id: id,
+      branch: req.branch,
+    });
 
     if (!existingUser) {
       return res.status(404).json({
@@ -266,10 +269,11 @@ export const updateUser = async (req, res) => {
     }
 
     // Update user in MongoDB
-    const user = await userSchema.findByIdAndUpdate(id, data, {
-      new: true,
-      runValidators: true,
-    });
+    const user = await userSchema.findOneAndUpdate(
+      { _id: id, branch: req.branch },
+      data,
+      { new: true, runValidators: true },
+    );
 
     // If update failed, remove newly uploaded image
     if (!user) {
@@ -314,7 +318,11 @@ export const updateByEmial = async (req, res) => {
   try {
     const email = req.params.email;
     const data = { ...req.body };
-
+    delete data.branch;
+    delete data._id;
+    delete data.employeeId;
+    delete data.employeeId;
+    delete data.faceEnrolled;
     if (!email) {
       return res.status(400).json({
         msg: "Email is required",
@@ -322,7 +330,10 @@ export const updateByEmial = async (req, res) => {
     }
 
     // Find user first
-    const existingUser = await userSchema.findOne({ email });
+    const existingUser = await userSchema.findOne({
+      email,
+      branch: req.branch,
+    });
 
     if (!existingUser) {
       return res.status(404).json({
@@ -347,9 +358,11 @@ export const updateByEmial = async (req, res) => {
     }
 
     // Update user
-    const user = await userSchema.findOneAndUpdate({ email }, data, {
-      new: true,
-    });
+    const user = await userSchema.findOneAndUpdate(
+      { email, branch: req.branch },
+      data,
+      { new: true },
+    );
 
     // Delete old S3 profile image after successful update
     if (
@@ -360,9 +373,12 @@ export const updateByEmial = async (req, res) => {
       await deleteFromS3(existingUser.profile);
     }
 
+    const safeUser = user.toObject();
+    delete safeUser.password;
+
     return res.status(200).json({
       msg: "User updated successfully",
-      data: user,
+      data: safeUser,
     });
   } catch (err) {
     console.error("UPDATE USER BY EMAIL ERROR:", err);
@@ -378,30 +394,21 @@ export const updateByEmial = async (req, res) => {
 export const deleteUser = async (req, res) => {
   try {
     const { id } = req.params;
-    const user = await userSchema.findById(id);
+    const user = await userSchema.findOne({
+      _id: id,
+      branch: req.branch,
+    });
     if (!user) {
       return res.status(404).json({ msg: "User not found" });
     }
-
-    if (user.profile) {
-      // New profile image stored in S3
-      if (user.profile.startsWith("user-profiles/")) {
-        await deleteFromS3(user.profile);
-      } else {
-        // Existing profile image stored locally
-        const filePath = path.join(
-          process.cwd(),
-          "uploads/userUpload",
-          path.basename(user.profile),
-        );
-
-        await fs.unlink(filePath).catch(() => {
-          console.log("Old local profile image not found");
-        });
-      }
+    if (user.profile && user.profile.startsWith("user-profiles/")) {
+      await deleteFromS3(user.profile);
     }
 
-    await userSchema.findByIdAndDelete(id);
+    await userSchema.findOneAndDelete({
+      _id: id,
+      branch: req.branch,
+    });
     return res.status(200).json({ msg: "User deleted successfully" });
   } catch (err) {
     console.error(err);
@@ -414,7 +421,10 @@ export const deleteUserByEmail = async (req, res) => {
   try {
     const email = req.params.email;
 
-    const user = await userSchema.findOne({ email });
+    const user = await userSchema.findOne({
+      email,
+      branch: req.branch,
+    });
 
     if (!user) {
       return res.status(400).json({
@@ -423,26 +433,12 @@ export const deleteUserByEmail = async (req, res) => {
     }
 
     // Delete profile image
-    if (user.profile) {
-      if (user.profile.startsWith("user-profiles/")) {
-        // New image stored in S3
-        await deleteFromS3(user.profile);
-      } else {
-        // Old image stored locally
-        const filePath = path.join(
-          process.cwd(),
-          "uploads/userUpload",
-          path.basename(user.profile),
-        );
-
-        await fs.unlink(filePath).catch(() => {
-          console.log("Old local profile image not found");
-        });
-      }
+    if (user.profile && user.profile.startsWith("user-profiles/")) {
+      await deleteFromS3(user.profile);
     }
 
     // Delete user from MongoDB
-    await userSchema.findOneAndDelete({ email });
+    await userSchema.findOneAndDelete({ email, branch: req.branch });
 
     return res.status(200).json({
       msg: "User Deleted Successfully",

@@ -11,7 +11,6 @@ import {
   getS3FileUrl,
 } from "../services/s3Service.js";
 
-
 // Generate signed URLs for S3 transaction attachments.
 // Keep legacy local paths unchanged.
 const addTransactionFileUrls = async (transaction) => {
@@ -34,7 +33,6 @@ const addTransactionFileUrls = async (transaction) => {
     documentsUrl: await getFileUrl(record.documents),
   };
 };
-
 
 export const generateTransactionId = async (req, res) => {
   try {
@@ -103,7 +101,6 @@ export const generateTransactionId = async (req, res) => {
   }
 };
 
-
 // Create Transaction
 export const create = async (req, res) => {
   try {
@@ -125,6 +122,7 @@ export const create = async (req, res) => {
     // Save S3 keys in MongoDB
     const transaction = await transactionSchema.create({
       ...data,
+      branch: req.branch,
       image,
       signature,
       documents,
@@ -140,16 +138,15 @@ export const create = async (req, res) => {
   }
 };
 
-
 //get all transactions
 
 export const getAllTransactions = async (req, res) => {
   try {
-    const transactions = await transactionSchema.find().sort({ _id: -1 });
+    const transactions = await transactionSchema
+      .find({ branch: req.branch })
+      .sort({ _id: -1 });
 
-    const data = await Promise.all(
-      transactions.map(addTransactionFileUrls)
-    );
+    const data = await Promise.all(transactions.map(addTransactionFileUrls));
 
     return res.status(200).json({ data });
   } catch (err) {
@@ -162,7 +159,6 @@ export const getAllTransactions = async (req, res) => {
 
 // Get transaction by Id
 
-
 export const getTransactionById = async (req, res) => {
   try {
     const { id } = req.params;
@@ -173,15 +169,14 @@ export const getTransactionById = async (req, res) => {
 
     const transactions = await transactionSchema.find({
       transactionId: id,
+      branch: req.branch,
     });
 
     if (!transactions || transactions.length === 0) {
       return res.status(404).json({ msg: "Transaction not found" });
     }
 
-    const data = await Promise.all(
-      transactions.map(addTransactionFileUrls)
-    );
+    const data = await Promise.all(transactions.map(addTransactionFileUrls));
 
     return res.status(200).json({ data });
   } catch (err) {
@@ -204,7 +199,10 @@ export const getTransactionByAccountNo = async (req, res) => {
       });
     }
 
-    const transaction = await transactionSchema.findOne({ accountNo });
+    const transaction = await transactionSchema.findOne({
+      accountNo,
+      branch: req.branch,
+    });
 
     if (!transaction) {
       return res.status(404).json({
@@ -240,7 +238,6 @@ export const updateTransaction = async (req, res) => {
     delete data._id;
     delete data.transactionId;
 
-   
     // ==========================================
     // UPLOAD NEW ATTACHMENTS DIRECTLY TO S3
     // ==========================================
@@ -264,6 +261,7 @@ export const updateTransaction = async (req, res) => {
     // ==========================================
     const transactions = await transactionSchema.find({
       transactionId: id,
+      branch: req.branch,
     });
 
     if (!transactions.length) {
@@ -462,6 +460,9 @@ export const updateTransactionByAccountNo = async (req, res) => {
   try {
     const { accountNo } = req.params;
     const data = { ...req.body };
+    delete data._id;
+    delete data.transactionId;
+    delete data.branch;
 
     if (!accountNo)
       return res.status(400).json({ msg: "Account number is required" });
@@ -469,7 +470,7 @@ export const updateTransactionByAccountNo = async (req, res) => {
       return res.status(400).json({ msg: "No data provided for update" });
 
     const transaction = await transactionSchema.findOneAndUpdate(
-      { accountNo },
+      { accountNo, branch: req.branch },
       data,
       { new: true },
     );
@@ -501,6 +502,7 @@ export const passEditedTransaction = async (req, res) => {
     // Get the transaction
     const transaction = await transactionSchema.findOne({
       transactionId: id,
+      branch: req.branch,
     });
 
     if (!transaction) {
@@ -519,12 +521,14 @@ export const passEditedTransaction = async (req, res) => {
     // Find the transaction owner
     const user = await User.findOne({
       fullname: transaction.user,
+       branch: req.branch,
     });
 
     // Pass all rows with this transaction ID
     const result = await transactionSchema.updateMany(
       {
         transactionId: id,
+         branch: req.branch,
         isEdit: true,
       },
       {
@@ -596,7 +600,7 @@ export const updateTransactionPass = async (req, res) => {
     const { isPass } = req.body;
 
     const updated = await transactionSchema.updateMany(
-      { transactionId: id },
+     { transactionId: id, branch: req.branch },
       { $set: { isPass } },
       { new: true },
     );
@@ -624,7 +628,6 @@ export const updateTransactionPass = async (req, res) => {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-
 export const deleteTransaction = async (req, res) => {
   try {
     const { id } = req.params;
@@ -635,6 +638,7 @@ export const deleteTransaction = async (req, res) => {
 
     const transactions = await transactionSchema.find({
       transactionId: id,
+      branch: req.branch,
     });
 
     if (!transactions.length) {
@@ -674,6 +678,7 @@ export const deleteTransaction = async (req, res) => {
     // Delete transaction records
     await transactionSchema.deleteMany({
       transactionId: id,
+      branch: req.branch,
     });
 
     // Send notification to transaction owner
@@ -699,7 +704,7 @@ export const deleteTransaction = async (req, res) => {
     } catch (notificationError) {
       console.error(
         "Delete transaction notification error:",
-        notificationError
+        notificationError,
       );
     }
 
@@ -715,7 +720,6 @@ export const deleteTransaction = async (req, res) => {
     });
   }
 };
-
 
 export const deleteTransactionByAccountNo = async (req, res) => {
   try {
@@ -735,12 +739,12 @@ export const deleteTransactionByAccountNo = async (req, res) => {
   }
 };
 
-
 export const getPendingEditCount = async (req, res) => {
   try {
     const pendingTransactionIds = await transactionSchema.distinct(
       "transactionId",
       {
+        branch: req.branch,
         isEdit: { $in: [true, "true"] },
       },
     );

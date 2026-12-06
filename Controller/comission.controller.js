@@ -1,13 +1,11 @@
-
 import comissionSchema from "../Model/comission.model.js";
-
-
 
 // Create Commission
 export const createComission = async (req, res) => {
   try {
     const { _id, ...data } = req.body;
-
+    delete data.branch;
+    data.branch = req.branch;
     if (!data.transactionId) {
       return res.status(400).json({
         msg: "Transaction ID is required",
@@ -32,7 +30,9 @@ export const createComission = async (req, res) => {
 
 export const getAllComissions = async (req, res) => {
   try {
-    const comissions = await comissionSchema.find().sort({ transactionId: -1 });
+    const comissions = await comissionSchema
+      .find({ branch: req.branch })
+      .sort({ transactionId: -1 });
     return res.status(200).json({ data: comissions });
   } catch (err) {
     return res
@@ -54,6 +54,7 @@ export const getComissionById = async (req, res) => {
 
     const comission = await comissionSchema.findOne({
       transactionId: id,
+      branch: req.branch,
     });
 
     if (!comission) {
@@ -80,7 +81,10 @@ export const getComissionByAcc = async (req, res) => {
     if (!accountNo)
       return res.status(400).json({ msg: "Account number is required" });
 
-    const comissions = await comissionSchema.findOne({ accountNo });
+    const comissions = await comissionSchema.findOne({
+      accountNo,
+      branch: req.branch,
+    });
     if (!comissions)
       return res.status(404).json({ msg: "Comissoins not found" });
 
@@ -93,46 +97,6 @@ export const getComissionByAcc = async (req, res) => {
 };
 
 //Update
-// export const updateComission = async (req, res) => {
-//   try {
-   
-//     const { id } = req.params;
-//     const { transactionId, ...data } = req.body;
-
-
-//     if (!id) {
-//       return res.status(400).json({ msg: "transactionId is required" });
-//     }
-
-//     if (!Object.keys(data).length) {
-//       return res.status(400).json({
-//         msg: "No data provided",
-//       });
-//     }
-
-//     const updated = await comissionSchema.findOneAndUpdate(
-//       { transactionId: id },
-//       { $set: data },
-//       { new: true },
-//     );
-//     if (!updated) {
-//       return res.status(404).json({
-//         msg: "Commission not found",
-//       });
-//     }
-
-//     return res.status(200).json({
-//       msg: "Comission updated successfully",
-//       data: updated,
-//     });
-//   } catch (err) {
-//     console.error(err);
-//     return res.status(500).json({
-//       msg: "Internal Server Error",
-//       error: err.message,
-//     });
-//   }
-// };
 
 // Update Commission
 export const updateComission = async (req, res) => {
@@ -157,7 +121,7 @@ export const updateComission = async (req, res) => {
     }
 
     const updated = await comissionSchema.findOneAndUpdate(
-      { transactionId: id },
+      { transactionId: id, branch: req.branch },
       {
         $set: {
           ...data,
@@ -172,9 +136,9 @@ export const updateComission = async (req, res) => {
       {
         new: true,
         runValidators: true,
-      }
+      },
     );
-console.log("COMMISSION UPDATED RESULT:", updated);
+    console.log("COMMISSION UPDATED RESULT:", updated);
     if (!updated) {
       return res.status(404).json({
         msg: "Commission not found",
@@ -202,8 +166,15 @@ export const deleteComission = async (req, res) => {
   try {
     const { id } = req.params;
 
-    await comissionSchema.findOneAndDelete({ transactionId:id });
-
+    await comissionSchema.findOneAndDelete({
+      transactionId: id,
+      branch: req.branch,
+    });
+    if (!deleted) {
+      return res.status(404).json({
+        msg: "Commission not found",
+      });
+    }
     return res.status(200).json({
       msg: "Commission deleted successfully",
     });

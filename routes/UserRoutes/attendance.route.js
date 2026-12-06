@@ -1,4 +1,4 @@
-
+import { branchMiddleware } from "../../Middleware/branch.middleware.js";
 import express from "express";
 
 import {
@@ -28,6 +28,7 @@ router.get("/today", verifyAttendanceToken, getTodayAttendance);
 router.post(
   "/verify-employee",
   verifyToken,
+  branchMiddleware,
   verifyEmployeePassword
 );
 
@@ -36,6 +37,7 @@ router.get(
   "/report",
   verifyToken,
   isAdminOrPower,
+   branchMiddleware,
   getAttendanceReport
 );
 

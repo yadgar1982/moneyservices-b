@@ -1,7 +1,7 @@
 import express from "express";
+import { verifyToken } from "../../Middleware/auth.middleware.js";
+import { branchMiddleware } from "../../Middleware/branch.middleware.js";
 import { registerUpload } from "../../Middleware/registerUploadMiddleware.js";
-const userRouter=express.Router();
-
 import{
   createUser,
   getAllUsers,
@@ -10,6 +10,11 @@ import{
   getUserByEmail,
   deleteUser
 }from "../../Controller/admin/register.controller.js"
+
+
+const userRouter=express.Router();
+userRouter.use(verifyToken, branchMiddleware);
+
 
 // User Registeration route
 // Privete

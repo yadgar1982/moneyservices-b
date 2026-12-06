@@ -73,7 +73,8 @@ export const verifyAttendanceToken = (req, res, next) => {
     const token = authHeader?.startsWith("Bearer ")
       ? authHeader.split(" ")[1]
       : null;
-
+console.log("COOKIE HEADER:", req.headers.cookie);
+console.log("ALL COOKIES:", req.cookies);
     if (!token) {
       return res.status(401).json({
         msg: "Employee verification required",

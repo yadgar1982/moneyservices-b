@@ -11,7 +11,6 @@ const registerSchema = new Schema(
     accountNo: {
       type: String,
       trim: true,
-      unique: true,
     },
     customerId: {
       type: String,
@@ -109,4 +108,13 @@ faceEnrolled: {
   { timestamps: true },
 );
 
+registerSchema.index(
+  { branch: 1, accountNo: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      accountNo: { $type: "string" },
+    },
+  }
+);
 export default model("User", registerSchema);

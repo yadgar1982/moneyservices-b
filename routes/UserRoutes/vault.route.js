@@ -1,6 +1,12 @@
 
 import express from "express";
+
+import { verifyToken } from "../../Middleware/auth.middleware.js";
+import { branchMiddleware } from "../../Middleware/branch.middleware.js";
+
+
 const vaultRouter = express.Router();
+vaultRouter.use(verifyToken, branchMiddleware);
 
 import {
   createVault,

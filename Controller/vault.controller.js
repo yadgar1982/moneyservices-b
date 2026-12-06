@@ -4,6 +4,10 @@ import vault from "../Model/vault.model.js";
 export const createVault = async (req, res) => {
   try {
     const { _id, ...data } = req.body;
+    // Never trust branch sent by the frontend
+    delete data.branch;
+    data.branch = req.branch;
+
     const vaultDate = await vault.create(data);
 
     return res.status(201).json({
@@ -20,7 +24,7 @@ export const createVault = async (req, res) => {
 
 export const getAllVaults = async (req, res) => {
   try {
-    const vaults = await vault.find().sort({ transactionId: -1 });
+    const vaults = await vault.find().sort({ transactionId: -1, branch: req.branch });
     return res.status(200).json({ data: vaults });
   } catch (err) {
     return res
@@ -42,6 +46,7 @@ export const getVaultById = async (req, res) => {
 
     const vaultRecord = await vault.findOne({
       transactionId: id,
+      branch: req.branch,
     });
 
     if (!vaultRecord) {
@@ -68,7 +73,7 @@ export const getVaultByAcc = async (req, res) => {
     if (!accountNo)
       return res.status(400).json({ msg: "Account number is required" });
 
-    const vaults = await vault.findOne({ accountNo });
+    const vaults = await vault.findOne({ accountNo, branch: req.branch }).sort({ transactionId: -1 });
     if (!vaults) return res.status(404).json({ msg: "Vaults not found" });
 
     return res.status(200).json({ data: vaults });
@@ -98,32 +103,31 @@ export const updateVault = async (req, res) => {
       });
     }
 
-    const isDebitOrCredit = ["debit", "credit"].includes(
-  data.transactionType
-);
+    const isDebitOrCredit = ["debit", "credit"].includes(data.transactionType);
 
-const filter = isDebitOrCredit
-  ? {
-      transactionId: vaultTransactionId,
-      transactionType: data.transactionType,
+    const filter = isDebitOrCredit
+      ? {
+          transactionId: vaultTransactionId,
+          transactionType: data.transactionType,
+          branch: req.branch,
+        }
+      : {
+          transactionId: vaultTransactionId,
+          branch: req.branch,
+        };
+
+    const updated = await vault.findOneAndUpdate(
+      filter,
+      { $set: data },
+      { new: true, runValidators: true },
+    );
+
+    if (updated) {
+      return res.status(200).json({
+        msg: "Vault updated successfully",
+        data: updated,
+      });
     }
-  : {
-      transactionId: vaultTransactionId,
-    };
-
-const updated = await vault.findOneAndUpdate(
-  filter,
-  { $set: data },
-  { new: true, runValidators: true }
-);
-
-if (updated) {
-  return res.status(200).json({
-    msg: "Vault updated successfully",
-    data: updated,
-  });
-}
-
 
     // For transfers/exchanges, create the missing debit or credit record.
     if (isDebitOrCredit) {
@@ -152,15 +156,13 @@ if (updated) {
   }
 };
 
-
-
 // Delete
 
 export const deleteVault = async (req, res) => {
   try {
     const { id } = req.params;
 
-    await vault.findOneAndDelete({ transactionId: id });
+    await vault.findOneAndDelete({ transactionId: id, branch: req.branch });
 
     return res.status(200).json({
       msg: "Vault deleted successfully",

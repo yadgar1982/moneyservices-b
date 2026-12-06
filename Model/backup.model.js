@@ -17,6 +17,10 @@ const backupSchema = new mongoose.Schema(
       default: "System",
     },
 
+    branch: {
+  type: String,
+  required: true,
+},
     totalCollections: {
       type: Number,
       default: 0,
