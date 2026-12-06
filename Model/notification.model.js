@@ -44,7 +44,7 @@ const notificationSchema = new mongoose.Schema(
     },
     action: {
       type: String,
-      enum: ["passed", "deleted"],
+      enum: ["passed", "rejected", "deleted"],
       required: true,
     },
 

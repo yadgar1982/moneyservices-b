@@ -5,6 +5,9 @@ import transactionSchema from "../Model/transaction.model.js";
 import transactionCounterSchema from "../Model/transactionCounter.model.js";
 import Notification from "../Model/notification.model.js";
 import User from "../Model/register.model.js";
+import EditRequest from "../Model/editRequest.model.js";
+import Comission from "../Model/comission.model.js";
+import Vualt from "../Model/vault.model.js";
 import {
   uploadToS3,
   deleteFromS3,
@@ -455,6 +458,501 @@ export const updateTransaction = async (req, res) => {
     });
   }
 };
+
+
+
+export const createEditRequest = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!id) {
+      return res.status(400).json({
+        msg: "Transaction ID is required",
+      });
+    }
+
+    // Get all existing rows for this transaction
+    const existingTransactions = await transactionSchema.find({
+      transactionId: id,
+      branch: req.branch,
+    });
+
+    if (!existingTransactions.length) {
+      return res.status(404).json({
+        msg: "Transaction not found",
+      });
+    }
+
+    // Only passed transactions require Power approval
+    if (
+      !existingTransactions.some(
+        (transaction) => String(transaction.isPass) === "true",
+      )
+    ) {
+      return res.status(400).json({
+        msg: "This transaction does not require Power approval",
+      });
+    }
+
+    // Parse JSON values sent through FormData
+    const parseField = (value, fieldName) => {
+      if (typeof value !== "string") return value;
+
+      try {
+        return JSON.parse(value);
+      } catch {
+        throw new Error(`Invalid ${fieldName} data`);
+      }
+    };
+
+    let proposedTransactions = parseField(
+      req.body.proposedTransactions,
+      "proposed transaction",
+    );
+
+    const proposedCommission = parseField(
+      req.body.proposedCommission,
+      "proposed commission",
+    );
+
+    const proposedVault = parseField(
+      req.body.proposedVault,
+      "proposed vault",
+    );
+
+    if (
+      !Array.isArray(proposedTransactions) ||
+      proposedTransactions.length === 0
+    ) {
+      return res.status(400).json({
+        msg: "Proposed transaction data is required",
+      });
+    }
+
+    // Upload new attachments to S3
+    const image = req.files?.image?.[0]
+      ? (await uploadToS3(req.files.image[0], "transactions")).key
+      : null;
+
+    const signature = req.files?.signature?.[0]
+      ? (await uploadToS3(req.files.signature[0], "transactions")).key
+      : null;
+
+    const uploadedDocument =
+      req.files?.documents?.[0] || req.files?.document?.[0];
+
+    const documents = uploadedDocument
+      ? (await uploadToS3(uploadedDocument, "transactions")).key
+      : null;
+
+    // Match each proposed row with its existing transaction row.
+    // This preserves the debit/credit attachment keys independently.
+    proposedTransactions = proposedTransactions.map((proposed) => {
+      const existing =
+        existingTransactions.find(
+          (transaction) =>
+            transaction.transactionType === proposed.transactionType,
+        ) || existingTransactions[0];
+
+      const updated = { ...proposed };
+
+      // Do not accept client-supplied system identifiers
+      delete updated._id;
+
+      updated.transactionId = id;
+      updated.branch = req.branch;
+      updated.user = existing.user;
+
+      // Keep existing S3 keys unless a replacement was uploaded
+      updated.image = image || existing.image || null;
+      updated.signature = signature || existing.signature || null;
+      updated.documents = documents || existing.documents || null;
+
+      return updated;
+    });
+
+    // Create a new edit request
+
+ // Prevent another edit while one is pending
+const existingRequest = await EditRequest.findOne({
+  transactionId: id,
+  branch: req.branch,
+  status: "pending",
+});
+
+if (existingRequest) {
+  return res.status(409).json({
+    success: false,
+    msg: "This transaction already has a pending edit request. Please wait until the manager approves or rejects it.",
+  });
+}
+
+// Create a new edit request
+const editRequest = await EditRequest.create({
+  transactionId: id,
+  branch: req.branch,
+  user: existingTransactions[0].user,
+
+  originalTransactions: existingTransactions.map((transaction) =>
+    transaction.toObject()
+  ),
+
+  proposedTransactions,
+  proposedCommission: proposedCommission || null,
+  proposedVault: proposedVault || null,
+});
+    return res.status(201).json({
+      success: true,
+      msg: "Edit request submitted to Power successfully",
+      data: editRequest,
+    });
+  } catch (error) {
+    console.error("Create edit request error:", error);
+
+    return res.status(500).json({
+      success: false,
+      msg: "Failed to submit edit request",
+      error: error.message,
+    });
+  }
+};
+
+
+// Get pending edit requests for Power Dashboard
+
+export const getPendingEditRequests = async (req, res) => {
+  try {
+    const requests = await EditRequest.find({
+      branch: req.branch,
+      status: "pending",
+    }).sort({ createdAt: -1 });
+
+    return res.status(200).json({
+      success: true,
+      count: requests.length,
+      data: requests,
+    });
+  } catch (error) {
+    console.error("Get pending edit requests error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to get pending edit requests",
+      error: error.message,
+    });
+  }
+};
+
+
+// Get pending edit request count for Power Dashboard
+export const getPendingEditCount = async (req, res) => {
+  try {
+    const count = await EditRequest.countDocuments({
+      branch: req.branch,
+      status: "pending",
+    });
+
+    return res.status(200).json({
+      success: true,
+      count,
+    });
+  } catch (error) {
+    console.error("Get pending edit request count error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to get pending edit request count",
+      error: error.message,
+    });
+  }
+};
+
+export const getAllEditRequests = async (req, res) => {
+  try {
+    const requests = await EditRequest.find({
+      branch: req.branch,
+      status: { $in: ["approved", "rejected"] },
+    }).sort({ createdAt: -1 });
+
+    return res.status(200).json({
+      success: true,
+      count: requests.length,
+      data: requests,
+    });
+  } catch (error) {
+    console.error("Get all edit requests error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to get edit requests",
+      error: error.message,
+    });
+  }
+};
+
+// Approve an edit request
+export const approveEditRequest = async (req, res) => {
+  try {
+    const { requestId } = req.params;
+
+    // Find the existing pending edit request
+    const editRequest = await EditRequest.findOne({
+      _id: requestId,
+      branch: req.branch,
+      status: "pending",
+    });
+
+    if (!editRequest) {
+      return res.status(404).json({
+        success: false,
+        msg: "Pending edit request not found",
+      });
+    }
+
+    // Find the original user
+    const user = await User.findOne({
+      fullname: editRequest.user,
+      branch: req.branch,
+    });
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        msg: "Original user not found. No changes were applied.",
+      });
+    }
+
+    // Update existing transaction records
+    for (const proposed of editRequest.proposedTransactions) {
+      const updateFields = { ...proposed };
+
+      delete updateFields._id;
+      delete updateFields.transactionId;
+      delete updateFields.branch;
+      delete updateFields.user;
+
+      const filter = {
+        transactionId: editRequest.transactionId,
+        branch: req.branch,
+        transactionType: proposed.transactionType,
+        transaction: proposed.transaction,
+      };
+      console.log("APPROVAL MATCH FILTER:", filter);
+console.log("PROPOSED TRANSACTION:", proposed);
+
+      const updated = await transactionSchema.findOneAndUpdate(
+        filter,
+        { $set: updateFields },
+        { new: true, runValidators: true }
+      );
+
+      if (!updated) {
+        return res.status(404).json({
+          success: false,
+          msg: `Matching transaction row not found: ${proposed.transactionType}`,
+        });
+      }
+    }
+
+    // Update commission
+    if (editRequest.proposedCommission) {
+      const commissionFields = {
+        ...editRequest.proposedCommission,
+      };
+
+      delete commissionFields._id;
+      delete commissionFields.transactionId;
+      delete commissionFields.branch;
+      delete commissionFields.user;
+
+      const updatedCommission = await Comission.findOneAndUpdate(
+        {
+          transactionId: editRequest.transactionId,
+          branch: req.branch,
+        },
+        { $set: commissionFields },
+        { new: true, runValidators: true }
+      );
+
+      if (!updatedCommission) {
+        return res.status(404).json({
+          success: false,
+          msg: "Commission record not found",
+        });
+      }
+    }
+
+    // Update vault
+    if (editRequest.proposedVault) {
+      const vaultFields = { ...editRequest.proposedVault };
+
+      delete vaultFields._id;
+      delete vaultFields.transactionId;
+      delete vaultFields.branch;
+      delete vaultFields.user;
+
+      const updatedVault = await Vualt.findOneAndUpdate(
+        {
+          transactionId: editRequest.transactionId,
+          branch: req.branch,
+        },
+        { $set: vaultFields },
+        { new: true, runValidators: true }
+      );
+
+      if (!updatedVault) {
+        return res.status(404).json({
+          success: false,
+          msg: "Vault record not found",
+        });
+      }
+    }
+
+    // Manager information
+    const managerId =
+      req.user?._id || req.user?.id || req.user?.userId;
+
+    const managerName =
+      req.user?.fullname ||
+      req.user?.name ||
+      req.user?.username ||
+      "Manager";
+
+    // Mark request as approved
+    editRequest.status = "approved";
+    editRequest.managerId = managerId || null;
+    editRequest.managerName = managerName;
+    editRequest.reason = "";
+
+    await editRequest.save();
+
+    // Create notification
+    const notificationTransaction =
+      editRequest.proposedTransactions?.[0] || {};
+
+    await Notification.create({
+      userId: user._id,
+      userName: user.fullname,
+      transactionId: editRequest.transactionId,
+      transactionType:
+        notificationTransaction.transactionType || "",
+      accountNo: notificationTransaction.accountNo || "",
+      amount: Number(notificationTransaction.amount ?? 0),
+      currency: notificationTransaction.currency || "",
+      details: notificationTransaction.details || "",
+      action: "passed",
+      managerId: managerId || null,
+      managerName,
+      message: `Your edit request for transaction ${editRequest.transactionId} has been approved by ${managerName}.`,
+      isRead: false,
+    });
+
+    return res.status(200).json({
+      success: true,
+      msg: "Edit request approved successfully",
+      data: editRequest,
+    });
+
+  } catch (error) {
+    console.error("Approve edit request error:", error);
+
+    return res.status(500).json({
+      success: false,
+      msg: "Failed to approve edit request",
+      error: error.message,
+    });
+  }
+};
+
+// Reject an edit request
+export const rejectEditRequest = async (req, res) => {
+  try {
+    const { requestId } = req.params;
+    const reason = req.body.reason?.trim();
+
+    if (!reason) {
+      return res.status(400).json({
+        success: false,
+        msg: "Rejection reason is required",
+      });
+    }
+
+    const editRequest = await EditRequest.findOne({
+      _id: requestId,
+      branch: req.branch,
+      status: "pending",
+    });
+
+    if (!editRequest) {
+      return res.status(404).json({
+        success: false,
+        msg: "Pending edit request not found",
+      });
+    }
+
+    const user = await User.findOne({
+      fullname: editRequest.user,
+      branch: req.branch,
+    });
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        msg: "Original user not found",
+      });
+    }
+
+    const managerId =
+      req.user?._id || req.user?.id || req.user?.userId;
+
+    const managerName =
+      req.user?.fullname ||
+      req.user?.name ||
+      req.user?.username ||
+      "Manager";
+
+    editRequest.status = "rejected";
+    editRequest.managerId = managerId || null;
+    editRequest.managerName = managerName;
+    editRequest.reason = reason;
+
+    await editRequest.save();
+
+   const notificationTransaction =
+  editRequest.proposedTransactions?.[0] || {};
+
+await Notification.create({
+  userId: user._id,
+  userName: user.fullname,
+  transactionId: editRequest.transactionId,
+  transactionType: notificationTransaction.transactionType || "",
+  accountNo: notificationTransaction.accountNo || "",
+  amount: Number(notificationTransaction.amount ?? 0),
+  currency: notificationTransaction.currency || "",
+  details: notificationTransaction.details || "",
+  action: "rejected",
+  managerId: managerId,
+  managerName,
+  message: `Your edit request for transaction ${editRequest.transactionId} was rejected by ${managerName}. Reason: ${reason}`,
+  isRead: false,
+});
+
+    return res.status(200).json({
+      success: true,
+      msg: "Edit request rejected successfully",
+      data: editRequest,
+    });
+  } catch (error) {
+    console.error("Reject edit request error:", error);
+
+    return res.status(500).json({
+      success: false,
+      msg: "Failed to reject edit request",
+      error: error.message,
+    });
+  }
+};
+
 // update by account No
 export const updateTransactionByAccountNo = async (req, res) => {
   try {
@@ -739,27 +1237,4 @@ export const deleteTransactionByAccountNo = async (req, res) => {
   }
 };
 
-export const getPendingEditCount = async (req, res) => {
-  try {
-    const pendingTransactionIds = await transactionSchema.distinct(
-      "transactionId",
-      {
-        branch: req.branch,
-        isEdit: { $in: [true, "true"] },
-      },
-    );
 
-    return res.status(200).json({
-      success: true,
-      count: pendingTransactionIds.length,
-    });
-  } catch (error) {
-    console.error("Pending edit count error:", error);
-
-    return res.status(500).json({
-      success: false,
-      count: 0,
-      message: "Failed to get pending edit count",
-    });
-  }
-};

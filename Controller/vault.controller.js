@@ -22,16 +22,24 @@ export const createVault = async (req, res) => {
 
 //get all vaults
 
+
 export const getAllVaults = async (req, res) => {
   try {
-    const vaults = await vault.find().sort({ transactionId: -1, branch: req.branch });
+    const vaults = await vault
+      .find({ branch: req.branch })
+      .sort({ transactionId: -1 });
+
     return res.status(200).json({ data: vaults });
   } catch (err) {
-    return res
-      .status(500)
-      .json({ msg: "Internal server error", error: err.message });
+    console.error("Get all vaults error:", err);
+
+    return res.status(500).json({
+      msg: "Internal server error",
+      error: err.message,
+    });
   }
 };
+
 
 // Get transaction by Id
 export const getVaultById = async (req, res) => {

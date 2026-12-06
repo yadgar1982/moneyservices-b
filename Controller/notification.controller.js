@@ -35,6 +35,39 @@ export const getMyNotifications = async (req, res) => {
   }
 };
 
+// Get unread passed notification count
+export const getUnreadNotificationCount = async (req, res) => {
+  try {
+    const userId =
+      req.user?.id ||
+      req.user?._id ||
+      req.user?.userId;
+
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        message: "Unauthorized",
+      });
+    }
+
+    const count = await Notification.countDocuments({
+  userId,
+    });
+
+    return res.status(200).json({
+      success: true,
+      count,
+    });
+  } catch (err) {
+    console.error("Unread notification count error:", err);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to get unread notification count",
+      error: err.message,
+    });
+  }
+};
 // Mark one notification as read
 export const markNotificationRead = async (req, res) => {
   try {

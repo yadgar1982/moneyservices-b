@@ -162,23 +162,28 @@ export const updateComission = async (req, res) => {
 
 // Delete
 
+// Delete Commission
 export const deleteComission = async (req, res) => {
   try {
     const { id } = req.params;
 
-    await comissionSchema.findOneAndDelete({
+    const deleted = await comissionSchema.findOneAndDelete({
       transactionId: id,
       branch: req.branch,
     });
+
     if (!deleted) {
       return res.status(404).json({
         msg: "Commission not found",
       });
     }
+
     return res.status(200).json({
       msg: "Commission deleted successfully",
     });
   } catch (err) {
+    console.error("DELETE COMMISSION ERROR:", err);
+
     return res.status(500).json({
       msg: err.message,
     });
