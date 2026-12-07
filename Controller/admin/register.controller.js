@@ -72,7 +72,12 @@ export const createUser = async (req, res) => {
 
     if (role === "customer") {
       passwordToHash = `${String(data.fullname || "").trim()}@123456`;
-    } else if (role === "user" || role === "admin" || role === "power") {
+   } else if (
+  role === "user" ||
+  role === "employee" ||
+  role === "admin" ||
+  role === "power"
+) {
       if (!data.password || !String(data.password).trim()) {
         return res.status(400).json({
           msg: "Password is required for user, admin, and power accounts",

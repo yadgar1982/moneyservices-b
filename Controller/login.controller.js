@@ -126,60 +126,7 @@ res.clearCookie("authToken", {
     message: "Logged out successfully",
   });
 };
-
-// forget Password
-// export const forgetPassword = async (req, res) => {
-//     try{
-//         const {email}=req.body
-
-//         if(!email){
-//             return res.status(400).json({
-//                 success:false,
-//                 message:"Email is required",
-//             });
-//         }
-
-//         const user=await Register.findOne({
-//             email:email.toLowerCase().trim(),
-//         });
-
-//         if(!user){
-//             return res.status(404).json({
-//                 success:false,
-//                 message:"No account found with this Email."
-//             });
-//         }
-//     // generate otp
-//         const otp = generateOTP();
-//        // Save OTP
-//         user.otp=otp;
-//         user.otpExpires = new Date(Date.now() + 10 * 60 * 1000);
-//         await user.save();
-//         // send email
-//         await sendEmail({
-//             to:user.email,
-//             subject:"Password Reset OTP",
-//             html: otpEmailTemplate({
-//                 name: user.fullname || "User",
-//                 otp,
-//             }),
-//         });
-
-//         return res.status(200).json({
-//             success:true,
-//             message:"OTP sent successfully"
-//         });
-
-//     }catch(err){
-//         console.error("Forot Password Error",err);
-//         return res.status(500).json({
-//             success:false,
-//             message:"Something went wrong",
-//         });
-
-//     }
-// };
-
+// Forgot Password
 export const forgetPassword = async (req, res) => {
   try {
     const { email } = req.body;
