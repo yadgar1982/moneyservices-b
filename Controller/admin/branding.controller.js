@@ -1,4 +1,3 @@
-
 import brandingModel from "../../Model/branding.model.js";
 
 import {
@@ -24,7 +23,20 @@ export const create = async (req, res) => {
   let uploadedKey = null;
 
   try {
-    const data = { ...req.body };
+    const data = {
+      ...req.body,
+      branch: req.user.branch,
+    };
+    const existingBranding = await brandingModel.findOne({
+      branch: data.branch,
+    });
+
+    if (existingBranding) {
+      return res.status(400).json({
+        success: false,
+        msg: "Branding already exists for this Branch",
+      });
+    }
 
     let logo = null;
 
@@ -77,7 +89,10 @@ export const update = async (req, res) => {
   try {
     const { id } = req.params;
 
-    const existingBrand = await brandingModel.findById(id);
+    const existingBrand = await brandingModel.findOne({
+      _id: id,
+      branch: req.user.branch,
+    });
 
     if (!existingBrand) {
       return res.status(404).json({
@@ -86,10 +101,11 @@ export const update = async (req, res) => {
       });
     }
 
-    const data = { ...req.body };
+   const data = { ...req.body };
 
-    // Do not allow the request body to overwrite the logo key
-    delete data.logo;
+// Protect system fields
+delete data.logo;
+delete data.branch;
 
     if (req.file) {
       const uploaded = await uploadToS3(req.file, "branding");
@@ -98,8 +114,8 @@ export const update = async (req, res) => {
       newLogoKey = uploaded.key;
     }
 
-    const updated = await brandingModel.findByIdAndUpdate(
-      id,
+    const updated = await brandingModel.findOneAndUpdate(
+      { _id: id, branch: req.user.branch },
       { $set: data },
       {
         new: true,
@@ -156,7 +172,10 @@ export const remove = async (req, res) => {
   try {
     const { id } = req.params;
 
-    const existingBrand = await brandingModel.findById(id);
+    const existingBrand = await brandingModel.findOne({
+      _id: id,
+      branch: req.user.branch,
+    });
 
     if (!existingBrand) {
       return res.status(404).json({
@@ -165,7 +184,10 @@ export const remove = async (req, res) => {
       });
     }
 
-    await brandingModel.findByIdAndDelete(id);
+   await brandingModel.findOneAndDelete({
+  _id: id,
+  branch: req.user.branch,
+});
 
     // Delete from S3 only if the logo is an S3 key
     if (isS3Logo(existingBrand.logo)) {
@@ -195,8 +217,8 @@ export const remove = async (req, res) => {
 export const read = async (req, res) => {
   try {
     const records = await brandingModel
-      .find()
-      .sort({ createdAt: -1 });
+  .find({ branch: req.user.branch })
+  .sort({ createdAt: -1 });
 
     const data = await Promise.all(
       records.map(async (record) => {

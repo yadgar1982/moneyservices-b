@@ -31,6 +31,11 @@ const backupSchema = new mongoose.Schema(
       default: 0,
     },
 
+     branch: {
+      type: String,
+      required: false,
+    },
+
     status: {
       type: String,
       default: "Completed",

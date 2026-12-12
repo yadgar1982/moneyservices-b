@@ -1,114 +1,118 @@
-
 import currencyModel from "../../Model/currency.model.js";
-
 
 // create currency
 
-export const create = async(req, res)=>{
-  try{
-    const data=req.body;
+export const create = async (req, res) => {
+  try {
+    const data = req.body;
+    data.branch = req.user.branch;
 
-    if(!data){
+    if (!data) {
       return res.status(400).json({
-        success:false,
-        msg:"Currency name is required"
+        success: false,
+        msg: "Currency name is required",
       });
     }
 
-    const existingCurrency=await currencyModel.findOne({data});
-    if(existingCurrency){
+    const existingCurrency = await currencyModel.findOne({
+      currency: data.currency,
+      branch: data.branch,
+    });
+    if (existingCurrency) {
       return res.status(400).json({
-        success:false,
-        msg:"Currency already exists",
+        success: false,
+        msg: "Currency already exists",
       });
     }
 
     const newCurrency = new currencyModel(data);
     await newCurrency.save();
     return res.status(201).json({
-      success:true,
-      msg:"Currency created successfully",
-      data:newCurrency
+      success: true,
+      msg: "Currency created successfully",
+      data: newCurrency,
     });
-  }catch(err){
+  } catch (err) {
     res.status(500).json({
-      success:false,
-      msg:"Internal Server error",
-      error:err.message
+      success: false,
+      msg: "Internal Server error",
+      error: err.message,
     });
   }
-}
-
+};
 
 // read currency
-export const read=async(req,res)=>{
-
-  try{
-    const data=await currencyModel.find();
- return res.status(200).json({
-      success:true,
-      data:data
-    })
-   
-   
-  }catch(err){
+export const read = async (req, res) => {
+  try {
+    const data = await currencyModel.find({ branch: req.user.branch });
+    return res.status(200).json({
+      success: true,
+      data: data,
+    });
+  } catch (err) {
     res.status(500).json({
-      succes:false,
-      msg:'Internal Server error',
-      error:err.message
-    })
+      succes: false,
+      msg: "Internal Server error",
+      error: err.message,
+    });
   }
-
-}
-
+};
 
 // update currency
-export const update= async(req,res)=>{
-  console.log("daata",req.body)
-  try{
-    const {id}=req.params;
-    const data=req.body;
-    console.log("data",data)
-    const updatedData=await currencyModel.findByIdAndUpdate(id,data,{new:true});
-    if(!updatedData){
+export const update = async (req, res) => {
+  console.log("daata", req.body);
+  try {
+    const { id } = req.params;
+    const data = req.body;
+    console.log("data", data);
+    const updatedData = await currencyModel.findOneAndUpdate(
+      { _id: id, branch: req.user.branch },
+      data,
+      { new: true, runValidators: true },
+    );
+    if (!updatedData) {
       return res.status(404).json({
-        success:false,
-        msg:"Currency not foudn",
-      })
+        success: false,
+        msg: "Currency not foudn",
+      });
     }
     return res.status(200).json({
-      success:true,
-      msg:"Currency updated successfully",
-      data:updatedData
+      success: true,
+      msg: "Currency updated successfully",
+      data: updatedData,
     });
-
-  }catch(err){
+  } catch (err) {
     res.status(500).json({
-      success:false,
-      msg:"Internal Server error",
-      error:err.message
-    })
+      success: false,
+      msg: "Internal Server error",
+      error: err.message,
+    });
   }
-}
-
+};
 
 // delete currency
-export const deleteCurrency=async(req,res)=>{
-  try{
-    const {id}=req.params;
-    await currencyModel.findByIdAndDelete(id);
-    return res.status(200).json({
-      success:true,
-      msg:"Currency deleted successfully",
-
-    })
-
-  }catch(err){
-    res.status(500).json({
-      success:false,
-      msg:"Unable to delete currency",
-      error:err.message
-    })
-  }
-
+export const deleteCurrency = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const deletedData = await currencyModel.findOneAndDelete({
+  _id: id,
+  branch: req.user.branch,
+});
+if (!deletedData) {
+  return res.status(404).json({
+    success: false,
+    msg: "Currency not found in your branch",
+  });
 }
+    return res.status(200).json({
+      success: true,
+      msg: "Currency deleted successfully",
+    });
+  } catch (err) {
+    res.status(500).json({
+      success: false,
+      msg: "Unable to delete currency",
+      error: err.message,
+    });
+  }
+};

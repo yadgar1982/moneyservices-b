@@ -35,6 +35,11 @@ const brandingSchema = new Schema(
       type: String,
     },
 
+     branch: {
+      type: String,
+      required: false,
+    },
+
 
     // Branding customization
     primaryColor: {

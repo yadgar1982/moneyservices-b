@@ -38,10 +38,7 @@ export const createBackup = async (req, res) => {
     tempDir = result.tempDir;
     zipPath = result.zipPath;
 
-    const safeBranch = String(branch).replace(
-      /[^a-zA-Z0-9_-]/g,
-      "_"
-    );
+    const safeBranch = String(branch).replace(/[^a-zA-Z0-9_-]/g, "_");
 
     const now = new Date();
     const date = now.toISOString().slice(0, 10);
@@ -49,8 +46,7 @@ export const createBackup = async (req, res) => {
 
     const backupCount = await Backup.countDocuments({ branch });
 
-    const backupName =
-      `Backup-${safeBranch}-${date}-${time}-No${backupCount + 1}.zip`;
+    const backupName = `Backup-${safeBranch}-${date}-${time}-No${backupCount + 1}.zip`;
 
     // Save manual backup history
     backupRecord = await Backup.create({
@@ -103,7 +99,6 @@ export const createBackup = async (req, res) => {
   }
 };
 
-
 export const createScheduledBackup = async (createdBy = "System", branch) => {
   let tempDir;
   let tempZipPath;
@@ -115,8 +110,7 @@ export const createScheduledBackup = async (createdBy = "System", branch) => {
 
     // Render Persistent Disk: configure BACKUP_STORAGE_DIR=/var/data/backups
     const backupStorageDir =
-      process.env.BACKUP_STORAGE_DIR ||
-      path.join(process.cwd(), "backups");
+      process.env.BACKUP_STORAGE_DIR || path.join(process.cwd(), "backups");
 
     await fs.promises.mkdir(backupStorageDir, { recursive: true });
 
@@ -126,10 +120,7 @@ export const createScheduledBackup = async (createdBy = "System", branch) => {
     tempDir = result.tempDir;
     tempZipPath = result.zipPath;
 
-    const safeBranch = String(branch).replace(
-      /[^a-zA-Z0-9_-]/g,
-      "_"
-    );
+    const safeBranch = String(branch).replace(/[^a-zA-Z0-9_-]/g, "_");
 
     const now = new Date();
     const date = now.toISOString().slice(0, 10);
@@ -137,8 +128,7 @@ export const createScheduledBackup = async (createdBy = "System", branch) => {
 
     const backupCount = await Backup.countDocuments({ branch });
 
-    const backupName =
-      `Backup-${safeBranch}-${date}-${time}-No${backupCount + 1}.zip`;
+    const backupName = `Backup-${safeBranch}-${date}-${time}-No${backupCount + 1}.zip`;
 
     // Save ZIP on persistent disk until an Admin/Power downloads it
     const storedZipPath = path.join(backupStorageDir, backupName);
@@ -167,10 +157,7 @@ export const createScheduledBackup = async (createdBy = "System", branch) => {
         const oldBackups = backups.slice(settings.retention);
 
         for (const oldBackup of oldBackups) {
-          const oldZipPath = path.join(
-            backupStorageDir,
-            oldBackup.folder
-          );
+          const oldZipPath = path.join(backupStorageDir, oldBackup.folder);
 
           await fs.promises.rm(oldZipPath, { force: true });
           await Backup.findByIdAndDelete(oldBackup._id);
@@ -218,7 +205,6 @@ export const getAllBackups = async (req, res) => {
 
 // Restore backup
 
-
 export const restoreBackup = async (req, res) => {
   try {
     const { id } = req.params;
@@ -244,11 +230,7 @@ export const restoreBackup = async (req, res) => {
       });
     }
 
-    const backupDir = path.join(
-      process.cwd(),
-      "backups",
-      backup.folder
-    );
+    const backupDir = path.join(process.cwd(), "backups", backup.folder);
 
     if (!fs.existsSync(backupDir)) {
       return res.status(404).json({
@@ -281,6 +263,8 @@ export const restoreBackup = async (req, res) => {
     const commissions = readBackupFile("commissions.json");
     const attendances = readBackupFile("attendances.json");
     const vaults = readBackupFile("vaults.json");
+    const currencies = readBackupFile("currencies.json");
+    const brandings = readBackupFile("brandings.json");
 
     // Verify every branch-specific record belongs to this branch
     const branchCollections = [
@@ -289,33 +273,30 @@ export const restoreBackup = async (req, res) => {
       commissions,
       attendances,
       vaults,
+      currencies,
+      brandings,
     ];
 
     for (const collection of branchCollections) {
       const invalidRecord = collection.some(
-        (record) => String(record.branch) !== String(branch)
+        (record) => String(record.branch) !== String(branch),
       );
 
       if (invalidRecord) {
-        throw new Error(
-          "Backup contains records belonging to another branch."
-        );
+        throw new Error("Backup contains records belonging to another branch.");
       }
     }
 
     // Verify notifications belong to users in this backup
-    const backupUserIds = new Set(
-      users.map((user) => String(user._id))
-    );
+    const backupUserIds = new Set(users.map((user) => String(user._id)));
 
     const invalidNotification = notifications.some(
-      (notification) =>
-        !backupUserIds.has(String(notification.userId))
+      (notification) => !backupUserIds.has(String(notification.userId)),
     );
 
     if (invalidNotification) {
       throw new Error(
-        "Backup contains notifications belonging to users outside this branch."
+        "Backup contains notifications belonging to users outside this branch.",
       );
     }
 
@@ -324,9 +305,7 @@ export const restoreBackup = async (req, res) => {
       branch,
     }).select("_id");
 
-    const branchUserIds = branchUsers.map(
-      (user) => user._id
-    );
+    const branchUserIds = branchUsers.map((user) => user._id);
 
     // Delete existing notifications belonging to this branch
     await Notifications.deleteMany({
@@ -339,6 +318,8 @@ export const restoreBackup = async (req, res) => {
     await Comission.deleteMany({ branch });
     await Attendance.deleteMany({ branch });
     await Vualt.deleteMany({ branch });
+    await Currency.deleteMany({ branch });
+    await Branding.deleteMany({ branch });
 
     // Restore users first
     if (users.length) {
@@ -382,7 +363,6 @@ export const restoreBackup = async (req, res) => {
         vaults: vaults.length,
       },
     });
-
   } catch (err) {
     console.error("Restore backup error:", err);
 
@@ -504,14 +484,14 @@ const readUploadedBackupZip = async (buffer) => {
     "commissions.json",
     "vaults.json",
     "attendances.json",
+    "currencies.json",
+    "brandings.json",
   ];
 
   const backupData = {};
 
   for (const fileName of requiredFiles) {
-    const entry = directory.files.find(
-      (file) => file.path === fileName
-    );
+    const entry = directory.files.find((file) => file.path === fileName);
 
     if (!entry) {
       throw new Error(`${fileName} is missing from the ZIP backup.`);
@@ -529,7 +509,6 @@ const readUploadedBackupZip = async (buffer) => {
 
   return backupData;
 };
-
 
 export const restoreBackupUpload = async (req, res) => {
   let session;
@@ -561,6 +540,8 @@ export const restoreBackupUpload = async (req, res) => {
       "commissions.json": commissions,
       "vaults.json": vaults,
       "attendances.json": attendances,
+      "currencies.json": currencies,
+      "brandings.json": brandings,
     } = backupData;
 
     // Verify all branch records
@@ -570,33 +551,29 @@ export const restoreBackupUpload = async (req, res) => {
       commissions,
       vaults,
       attendances,
+      currencies,
+      brandings,
     ];
-
     for (const collection of branchCollections) {
       const invalidRecord = collection.some(
-        (record) => String(record.branch) !== String(branch)
+        (record) => String(record.branch) !== String(branch),
       );
 
       if (invalidRecord) {
-        throw new Error(
-          "Backup contains records belonging to another branch."
-        );
+        throw new Error("Backup contains records belonging to another branch.");
       }
     }
 
     // Verify notification ownership
-    const backupUserIds = new Set(
-      users.map((user) => String(user._id))
-    );
+    const backupUserIds = new Set(users.map((user) => String(user._id)));
 
     const invalidNotification = notifications.some(
-      (notification) =>
-        !backupUserIds.has(String(notification.userId))
+      (notification) => !backupUserIds.has(String(notification.userId)),
     );
 
     if (invalidNotification) {
       throw new Error(
-        "Backup contains notifications belonging to users outside this branch."
+        "Backup contains notifications belonging to users outside this branch.",
       );
     }
 
@@ -610,14 +587,12 @@ export const restoreBackupUpload = async (req, res) => {
         .session(session)
         .lean();
 
-      const existingUserIds = existingUsers.map(
-        (user) => user._id
-      );
+      const existingUserIds = existingUsers.map((user) => user._id);
 
       // Remove existing branch notifications
       await Notifications.deleteMany(
         { userId: { $in: existingUserIds } },
-        { session }
+        { session },
       );
 
       // Remove existing branch records
@@ -627,6 +602,8 @@ export const restoreBackupUpload = async (req, res) => {
         Comission.deleteMany({ branch }, { session }),
         Vualt.deleteMany({ branch }, { session }),
         Attendance.deleteMany({ branch }, { session }),
+        Currency.deleteMany({ branch }, { session }),
+        Branding.deleteMany({ branch }, { session }),
       ]);
 
       // Restore users first
@@ -661,6 +638,21 @@ export const restoreBackupUpload = async (req, res) => {
         });
       }
 
+      // Restore currencies
+      if (currencies.length) {
+        await Currency.insertMany(currencies, {
+          session,
+          ordered: true,
+        });
+      }
+
+      // Restore brandings
+      if (brandings.length) {
+        await Branding.insertMany(brandings, {
+          session,
+          ordered: true,
+        });
+      }
       // Restore attendance
       if (attendances.length) {
         await Attendance.insertMany(attendances, {
@@ -678,22 +670,24 @@ export const restoreBackupUpload = async (req, res) => {
       }
     });
     // Save restore history in MongoDB
-const totalRecords =
-  users.length +
-  notifications.length +
-  transactions.length +
-  commissions.length +
-  vaults.length +
-  attendances.length;
+    const totalRecords =
+      users.length +
+      notifications.length +
+      transactions.length +
+      commissions.length +
+      vaults.length +
+      attendances.length +
+      currencies.length +
+      brandings.length;
 
-await Backup.create({
-  backupName: req.file.originalname,
-  folder: "Restored from Computer",
-  branch: String(branch),
-  totalCollections: 6,
-  totalRecords,
-  status: "Restored",
-});
+    await Backup.create({
+      backupName: req.file.originalname,
+      folder: "Restored from Computer",
+      branch: String(branch),
+      totalCollections: 8,
+      totalRecords,
+      status: "Restored",
+    });
 
     return res.status(200).json({
       success: true,
@@ -705,9 +699,10 @@ await Backup.create({
         commissions: commissions.length,
         vaults: vaults.length,
         attendances: attendances.length,
+        currencies: currencies.length,
+        brandings: brandings.length,
       },
     });
-
   } catch (err) {
     console.error("Backup restoration error:", err);
 
@@ -715,14 +710,12 @@ await Backup.create({
       success: false,
       message: err.message || "Backup restoration failed.",
     });
-
   } finally {
     if (session) {
       await session.endSession();
     }
   }
 };
-
 
 const createTemporaryBranchZip = async (branch) => {
   if (!branch) {
@@ -740,11 +733,11 @@ const createTemporaryBranchZip = async (branch) => {
   const vaults = await Vualt.find({ branch }).lean();
   const attendances = await Attendance.find({ branch }).lean();
 
-  const currencies = await Currency.find().lean();
-  const brandings = await Branding.find().lean();
+  const currencies = await Currency.find({ branch }).lean();
+  const brandings = await Branding.find({ branch }).lean();
 
   const tempDir = await fs.promises.mkdtemp(
-    path.join(os.tmpdir(), "money-services-backup-")
+    path.join(os.tmpdir(), "money-services-backup-"),
   );
 
   try {
@@ -762,34 +755,31 @@ const createTemporaryBranchZip = async (branch) => {
     for (const [fileName, data] of Object.entries(backupData)) {
       await fs.promises.writeFile(
         path.join(tempDir, fileName),
-        JSON.stringify(data, null, 2)
+        JSON.stringify(data, null, 2),
       );
     }
 
-    const safeBranch = String(branch).replace(
-      /[^a-zA-Z0-9_-]/g,
-      "_"
-    );
+    const safeBranch = String(branch).replace(/[^a-zA-Z0-9_-]/g, "_");
 
-   const zipPath = path.join(
-  os.tmpdir(),
-  `Backup-${safeBranch}-${Date.now()}.zip`
-);
+    const zipPath = path.join(
+      os.tmpdir(),
+      `Backup-${safeBranch}-${Date.now()}.zip`,
+    );
     await zip(tempDir, zipPath);
 
     const totalCollections = Object.keys(backupData).length;
 
-const totalRecords = Object.values(backupData).reduce(
-  (total, records) => total + records.length,
-  0
-);
+    const totalRecords = Object.values(backupData).reduce(
+      (total, records) => total + records.length,
+      0,
+    );
 
-return {
-  tempDir,
-  zipPath,
-  totalCollections,
-  totalRecords,
-};
+    return {
+      tempDir,
+      zipPath,
+      totalCollections,
+      totalRecords,
+    };
   } catch (error) {
     await fs.promises.rm(tempDir, {
       recursive: true,
@@ -800,7 +790,6 @@ return {
   }
 };
 
-
 // Get scheduled backups waiting for download
 export const getPendingAutomaticBackups = async (req, res) => {
   try {
@@ -808,9 +797,7 @@ export const getPendingAutomaticBackups = async (req, res) => {
       status: "Waiting",
     })
       .sort({ createdAt: 1 })
-      .select(
-        "_id backupName branch totalCollections totalRecords createdAt"
-      )
+      .select("_id backupName branch totalCollections totalRecords createdAt")
       .lean();
 
     return res.status(200).json({
@@ -826,7 +813,6 @@ export const getPendingAutomaticBackups = async (req, res) => {
     });
   }
 };
-
 
 // Download a scheduled backup
 export const downloadAutomaticBackup = async (req, res) => {
@@ -844,8 +830,7 @@ export const downloadAutomaticBackup = async (req, res) => {
     }
 
     const backupStorageDir =
-      process.env.BACKUP_STORAGE_DIR ||
-      path.join(process.cwd(), "backups");
+      process.env.BACKUP_STORAGE_DIR || path.join(process.cwd(), "backups");
 
     // Prevent path traversal
     const safeFileName = path.basename(backup.folder);

@@ -23,9 +23,7 @@ export const login = async (req, res) => {
       email: normalizedEmail,
     });
 
-    console.log("========== LOGIN DEBUG ==========");
-    console.log("Email received:", normalizedEmail);
-    console.log("User found:", !!user);
+
 
     if (!user) {
       console.log("RESULT: USER NOT FOUND");
@@ -34,9 +32,6 @@ export const login = async (req, res) => {
       });
     }
 
-    console.log("User fullname:", user.fullname);
-    console.log("User role:", user.role);
-    console.log("Password hash exists:", !!user.password);
 
     const isMatch = await bcrypt.compare(
       password,
@@ -51,6 +46,13 @@ export const login = async (req, res) => {
         msg: "Invalid Credentials",
       });
     }
+    // Check whether the account is active
+if (user.role !== "customer" && user.isActive === false) {
+  return res.status(403).json({
+    success: false,
+    msg: "Your account is inactive. Please contact the administrator.",
+  });
+}
 
     const payload = {
       email: user.email,

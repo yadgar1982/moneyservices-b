@@ -13,6 +13,10 @@ const currencySchema = new Schema({
     type:String,
     trim:true,
   },
+   branch: {
+      type: String,
+      required: false,
+    },
 
 },{timestamps:true});
 

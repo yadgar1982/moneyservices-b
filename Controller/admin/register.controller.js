@@ -246,10 +246,18 @@ export const updateUser = async (req, res) => {
     delete data._id;
     delete data.branch;
     // Protect employee fields
-    delete data.employeeId;
-    delete data.isEmployee;
-    delete data.faceEnrolled;
-    delete data.isActive;
+
+delete data.employeeId;
+delete data.faceEnrolled;
+
+// Convert FormData strings to actual Booleans
+if (req.body.isActive !== undefined) {
+  data.isActive = req.body.isActive === "true";
+}
+
+if (req.body.isEmployee !== undefined) {
+  data.isEmployee = req.body.isEmployee === "true";
+}
 
     // Find existing user
     const existingUser = await userSchema.findOne({

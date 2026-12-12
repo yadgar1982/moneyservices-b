@@ -1,5 +1,7 @@
 import express from "express"
+const brandingRouter = express.Router();
 import { verifyToken,isAdmin } from "../../Middleware/auth.middleware.js";
+import { branchMiddleware } from "../../Middleware/branch.middleware.js";
 import {
   create,
   update,
@@ -9,22 +11,17 @@ import {
 import { brandingUpload } from "../../Middleware/brandingUploadMiddleware.js";
 
 
-const brandingRouter=express.Router();
-
 // @ Route POST /api/branding/create
-brandingRouter.post('/create', brandingUpload.single("logo"), create);
+brandingRouter.post('/create', verifyToken, branchMiddleware, brandingUpload.single("logo"), create);
 
+// @ Route GET /api/branding/read
+brandingRouter.get('/read', verifyToken, branchMiddleware, read);
 
+// @ Route PUT /api/branding/update/:id
+brandingRouter.put('/update/:id', verifyToken, branchMiddleware, brandingUpload.single("logo"), update);
 
-// @ Route POST /api/branding/read
-brandingRouter.get('/read', read);
-
-
-// @ Route PUT /api/branding/update
-brandingRouter.put('/update/:id', brandingUpload.single("logo"), update);
-
-// @ Route DELETe /api/branding/remove
-brandingRouter.delete('/delete/:id', remove);
+// @ Route DELETE /api/branding/delete/:id
+brandingRouter.delete('/delete/:id', verifyToken, branchMiddleware, remove);
 
 export default brandingRouter;
 
